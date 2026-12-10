@@ -1,0 +1,102 @@
+# =====================================================================
+# checks.yaml — ORDER LOOKUPS + FRAUD / MISSING-DATA CHECKS
+#
+# !!! ALL SQL BELOW IS *EXAMPLE* — IT ASSUMES A GENERIC `orders` TABLE !!!
+# It does NOT match any real schema. Before connecting this agent to a
+# real database you MUST adapt every query to the real tables/columns:
+#   1. Edit the SQL below (keep them single SELECTs with %(order_id)s
+#      placeholders — the loader rejects anything else).
+#   2. Set ORDER_TABLE in .env if your table is not called `orders`
+#      (the {table} placeholder below is replaced with it).
+#   3. Set REDACTED_COLUMNS in .env to the PII columns of your schema.
+#
+# How it works:
+# - `lookups.get_order` fetches one order row for lookup_order.
+# - Each entry in `checks` is one named check. `pass_when`:
+#     "empty"     -> the check PASSES when the query returns 0 rows
+#                    (use for anomaly checks: duplicates, mismatches...)
+#     "non_empty" -> the check PASSES when the query returns >= 1 row
+#                    (use for existence checks).
+# - `evidence_columns` lists the columns shown in the evidence summary
+#   (other columns are dropped from the summary; PII columns are always
+#   redacted first — see REDACTED_COLUMNS).
+#
+# Dialect: the examples below are written for MySQL (DB_TYPE=mysql, the
+# default). When adapting to a real schema, watch for dialect differences:
+#   - hour bucket: MySQL DATE_FORMAT(created_at, '%Y-%m-%d %H:00:00');
+#     Postgres would be date_trunc('hour', created_at).
+#   - MySQL has no ILIKE (use LIKE, case-insensitive by collation) and
+#     no TRUE/FALSE literals in older versions (use 1/0).
+#   - Identifiers: MySQL uses backticks, Postgres double quotes.
+#   - Both drivers use %(name)s placeholders — templates need no change
+#     when switching DB_TYPE. A literal % in a template MUST be written
+#     as %% (e.g. DATE_FORMAT above): a bare % breaks the drivers'
+#     placeholder parsing. The loader rejects bare % at startup.
+# =====================================================================
+
+lookups:
+  get_order:
+    description: "Fetch one order row by id (EXAMPLE schema)."
+    sql: |
+      SELECT id, customer_id, email, phone, total_amount, currency,
+             status, created_at
+      FROM {table}
+      WHERE id = %(order_id)s
+
+checks:
+  - name: order_exists
+    description: "The order id exists in the orders table."
+    sql: |
+      SELECT 1 AS found FROM {table} WHERE id = %(order_id)s
+    pass_when: non_empty
+    evidence_columns: []
+
+  - name: duplicate_orders
+    description: "No other order from the same customer with the same total in the same hour."
+    sql: |
+      SELECT customer_id, total_amount,
+             DATE_FORMAT(created_at, '%%Y-%%m-%%d %%H:00:00') AS hour_bucket,
+             COUNT(*) AS n
+      FROM {table}
+      WHERE (customer_id, total_amount) IN (
+        SELECT customer_id, total_amount FROM {table} WHERE id = %(order_id)s
+      )
+      GROUP BY customer_id, total_amount, hour_bucket
+      HAVING COUNT(*) > 1
+    pass_when: empty
+    evidence_columns: [customer_id, total_amount, hour_bucket, n]
+
+  - name: amount_mismatch
+    description: "Order total equals the sum of its line items (EXAMPLE: assumes an order_items table with price * quantity)."
+    sql: |
+      SELECT o.id, o.total_amount,
+             COALESCE(SUM(i.price * i.quantity), 0) AS items_total
+      FROM {table} o
+      LEFT JOIN order_items i ON i.order_id = o.id
+      WHERE o.id = %(order_id)s
+      GROUP BY o.id, o.total_amount
+      HAVING COALESCE(SUM(i.price * i.quantity), 0) <> o.total_amount
+    pass_when: empty
+    evidence_columns: [id, total_amount, items_total]
+
+  - name: missing_required_fields
+    description: "Required contact/shipping fields are present (EXAMPLE: email, phone, shipping_address)."
+    sql: |
+      SELECT id FROM {table}
+      WHERE id = %(order_id)s
+        AND (email IS NULL OR email = ''
+             OR phone IS NULL OR phone = ''
+             OR shipping_address IS NULL OR shipping_address = '')
+    pass_when: empty
+    evidence_columns: [id]
+
+  - name: orphan_records
+    description: "The order's customer still exists (EXAMPLE: assumes a customers table)."
+    sql: |
+      SELECT o.id, o.customer_id FROM {table} o
+      LEFT JOIN customers c ON c.id = o.customer_id
+      WHERE o.id = %(order_id)s
+        AND o.customer_id IS NOT NULL
+        AND c.id IS NULL
+    pass_when: empty
+    evidence_columns: [id, customer_id]

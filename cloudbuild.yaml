@@ -1,0 +1,47 @@
+# Cloud Build: build -> test -> push -> deploy to Cloud Run.
+substitutions:
+  _SERVICE_NAME: devops-ai-agent
+  _REGION: asia-southeast2
+  _REPO: cloud-run-source-deploy
+  _TAG: latest
+  _SERVICE_ACCOUNT: devops-agent-sa@${PROJECT_ID}.iam.gserviceaccount.com
+
+steps:
+  - id: Build
+    name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'build'
+      - '-t'
+      - '$_REGION-docker.pkg.dev/$PROJECT_ID/$_REPO/$_SERVICE_NAME:$_TAG'
+      - '.'
+
+  - id: Test
+    name: '$_REGION-docker.pkg.dev/$PROJECT_ID/$_REPO/$_SERVICE_NAME:$_TAG'
+    entrypoint: sh
+    args:
+      - '-c'
+      - 'cp -r /workspace /tmp/work && cd /tmp/work && python -m pytest -q'
+
+  - id: Push
+    name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'push'
+      - '$_REGION-docker.pkg.dev/$PROJECT_ID/$_REPO/$_SERVICE_NAME:$_TAG'
+
+  - id: Deploy
+    name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: gcloud
+    args:
+      - 'run'
+      - 'deploy'
+      - '$_SERVICE_NAME'
+      - '--image=$_REGION-docker.pkg.dev/$PROJECT_ID/$_REPO/$_SERVICE_NAME:$_TAG'
+      - '--region=$_REGION'
+      - '--min-instances=0'
+      - '--max-instances=2'
+      - '--allow-unauthenticated'
+      - '--service-account=$_SERVICE_ACCOUNT'
+      - '--update-env-vars=APP_MODE=webhook,GCP_PROJECT_ID=$PROJECT_ID,GCP_REGION=$_REGION'
+
+images:
+  - '$_REGION-docker.pkg.dev/$PROJECT_ID/$_REPO/$_SERVICE_NAME:$_TAG'

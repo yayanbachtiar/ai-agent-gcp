@@ -1,0 +1,26 @@
+# Example actor role & tenant mapping for AI Agent GCP.
+# Copy to `actors.yaml` (or set ACTORS_CONFIG_PATH) to enforce per-user / per-channel
+# access control across customer, outlet, admin_ho, and admin_devops roles.
+#
+# Priority:
+#   1. users.<user_id>
+#   2. channels.<channel_id>
+#   3. DEVOPS_CHANNEL_ID / INCIDENT_CHANNEL_ID -> admin_devops
+#   4. DEFAULT_ACTOR_ROLE (defaults to admin_devops)
+
+users:
+  # U0123OUTLET:
+  #   role: outlet
+  #   tenant_id: "OUTLET-001"
+  # U0456HO:
+  #   role: admin_ho
+  # U0789DEVOPS:
+  #   role: admin_devops
+
+channels:
+  # C0123CUSTOMER:
+  #   role: customer
+  #   tenant_id: "CUST-PUBLIC"
+  # C0456OUTLET_JKT:
+  #   role: outlet
+  #   tenant_id: "OUTLET-JKT-01"

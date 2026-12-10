@@ -1,0 +1,26 @@
+# Example MCP server configuration for AI Agent GCP (MCP Client).
+# Copy to `mcp_servers.yaml` and enable the servers you need.
+# All discovered tools are registered as lazy-loaded tools by default (`core: false`)
+# so they do not bloat the LLM context until `discover_tools` finds them.
+
+servers:
+  # Example 1: Local stdio MCP server (e.g. Postgres / Notion / Google Workspace)
+  # notion:
+  #   enabled: true
+  #   transport: stdio
+  #   command: npx
+  #   args: ["-y", "@notionhq/notion-mcp-server"]
+  #   env:
+  #     NOTION_TOKEN: "${NOTION_TOKEN}"
+  #   core: false
+  #   allowed_roles: ["admin_ho", "admin_devops"]
+
+  # Example 2: Remote Streamable HTTP or SSE MCP server
+  # internal_wiki:
+  #   enabled: true
+  #   transport: streamable_http
+  #   url: "https://mcp.internal.example.com/mcp"
+  #   headers:
+  #     Authorization: "Bearer ..."
+  #   core: false
+  #   allowed_roles: ["outlet", "admin_ho", "admin_devops"]

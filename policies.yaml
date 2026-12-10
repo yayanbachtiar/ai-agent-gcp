@@ -1,0 +1,35 @@
+# Per-service approval policies (example template).
+# Supported actions: restart, deploy, rollback, scale, run_command
+# Supported platforms: cloud_run, systemd
+
+services:
+  backend-api:
+    platform: cloud_run
+    region: asia-southeast2
+    environment: production
+    repo: backend-api
+    cloudbuild_trigger: deploy-backend-api
+    actions: [restart, rollback, scale, deploy]
+    min_instances_bounds: [0, 5]
+    max_instances_bounds: [1, 20]
+    notes: "Production Cloud Run API service."
+
+  web-app:
+    platform: cloud_run
+    region: asia-southeast2
+    environment: production
+    repo: web-app
+    actions: [restart, rollback, scale]
+    min_instances_bounds: [0, 3]
+    max_instances_bounds: [1, 10]
+    notes: "Production web dashboard."
+
+  api:
+    platform: systemd
+    actions: [restart, deploy]
+    notes: "Example systemd service."
+
+  worker:
+    platform: systemd
+    actions: [restart]
+    notes: "Example background worker."

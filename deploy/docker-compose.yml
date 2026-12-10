@@ -1,0 +1,62 @@
+# Compute Engine deployment: Redis (broker + dedup/session/approval store)
+# + persistent CrewAI RQ worker.
+#
+# Usage on the Compute Instance:
+#   export REDIS_PASSWORD="change-me-strong-secret"
+#   docker compose -f deploy/docker-compose.yml up -d --build
+#
+# Security:
+# - Bind Redis to the VM's private VPC IP (e.g. REDIS_BIND_IP=10.128.0.10)
+#   or restrict TCP/6379 in GCP Firewall to the Cloud Run VPC connector CIDR.
+# - Worker GCP Service Account only needs roles/logging.viewer (and optional
+#   roles/datastore.user if AUDIT_BACKEND=firestore).
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: ops-agent-redis
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --requirepass
+      - "${REDIS_PASSWORD:?REDIS_PASSWORD must be set}"
+    ports:
+      - "${REDIS_BIND_IP:-127.0.0.1}:6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  crewai-worker:
+    build:
+      context: ..
+      dockerfile: Dockerfile.worker
+    container_name: ops-crewai-worker
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    env_file:
+      - ../.env
+    environment:
+      REDIS_URL: "redis://:${REDIS_PASSWORD}@redis:6379/0"
+      CREW_ENABLED: "true"
+      CREW_MAX_ITER: "5"
+      CREW_MAX_RPM: "10"
+      SESSION_TTL_SECONDS: "86400"
+      CREWAI_DISABLE_TELEMETRY: "true"
+      CREWAI_TRACING_ENABLED: "false"
+      OTEL_SDK_DISABLED: "true"
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2G
+
+volumes:
+  redis_data:

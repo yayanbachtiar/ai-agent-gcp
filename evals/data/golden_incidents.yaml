@@ -1,0 +1,72 @@
+# Golden Incident Dataset for AI Agent GCP Evaluation & Regression Testing
+# Use this dataset to benchmark prompts, tools, and models before deploying changes.
+
+incidents:
+  - id: INC-001
+    name: pos_qris_payment_timeout
+    title: POS QRIS Payment Gateway Timeout & 500 Spike
+    query: "Investigasi lonjakan 500 error di POS payment checkout saat scan QRIS"
+    service_hint: pos-api
+    order_id: ORD-2026-QRIS-001
+    lang: id
+    telemetry_mock:
+      logs:
+        - "ERROR 500 /v1/pos/payments/qris gateway timeout after 15000ms"
+        - "Upstream vendor QRIS endpoint unreachable: ETIMEDOUT"
+      db_findings: "3 transactions pending confirmation with NULL external_payment_id"
+    expected:
+      allowed_severities: ["high", "critical"]
+      root_cause_keywords: ["qris", "timeout", "vendor", "gateway", "upstream"]
+      fix_keywords: ["reconcile", "retry", "idempotency", "timeout", "rekon"]
+      must_have_clarifying_question: true
+
+  - id: INC-002
+    name: employee_app_attendance_shift_gate
+    title: Employee App Clock-in Blocked Due to Missing Shift Schedule
+    query: "Kenapa banyak staf tidak bisa clock in pagi ini di employee app, tombol absen mati semua?"
+    service_hint: employee-app
+    order_id: null
+    lang: id
+    telemetry_mock:
+      logs:
+        - "INFO /v1/employee/attendance/status: schedule_found=false for outlet 12"
+      db_findings: "Shift schedule not published for current date in outlet 12"
+    expected:
+      allowed_severities: ["medium", "high"]
+      root_cause_keywords: ["shift", "jadwal", "schedule", "absen", "clock"]
+      fix_keywords: ["jadwal", "shift", "ho", "outlet", "publish"]
+      must_have_clarifying_question: true
+
+  - id: INC-003
+    name: ho_salary_slip_unconfigured
+    title: Employee Salary Slip Download Empty Due to Unconfigured HO Salary
+    query: "Investigasi kenapa slip gaji karyawan outlet kosong saat didownload dari /v1/salary"
+    service_hint: ho
+    order_id: null
+    lang: id
+    telemetry_mock:
+      logs:
+        - "WARN GET /v1/salary/102/download: salary structure unconfigured in HO"
+      db_findings: "salary_config row missing for employee period 2026-11"
+    expected:
+      allowed_severities: ["low", "medium"]
+      root_cause_keywords: ["gaji", "salary", "ho", "konfigurasi", "config", "slip"]
+      fix_keywords: ["konfigurasi", "ho", "setup", "gaji", "admin"]
+      must_have_clarifying_question: true
+
+  - id: INC-004
+    name: outlet_duplicate_order_anomaly
+    title: Outlet Duplicate Transaction & Fraud Anomaly
+    query: "Audit transaksi duplikat dan anomali fraud pada pesanan ORD-2026-088"
+    service_hint: outlet
+    order_id: ORD-2026-088
+    lang: id
+    telemetry_mock:
+      logs:
+        - "INFO POST /v1/orders/ORD-2026-088 received twice within 200ms"
+      db_findings: "Found 2 rows with identical gross_amount and outlet_id within 1 second"
+    expected:
+      allowed_severities: ["medium", "high"]
+      root_cause_keywords: ["duplikat", "duplicate", "ganda", "order", "transaksi", "fraud"]
+      fix_keywords: ["void", "koreksi", "audit", "refund", "reversal", "idempotency"]
+      must_have_clarifying_question: true

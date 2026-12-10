@@ -1,0 +1,25 @@
+# Multi-org repository registry (example template).
+# Tokens are NEVER stored here — only environment variable names are referenced.
+
+repos:
+  backend-api:
+    provider: github
+    repo: your-org/backend-api
+    default_branch: main
+    aliases: ["api", "backend"]
+    read_token_env: GITHUB_READ_TOKEN
+    issue_token_env: GITHUB_ISSUE_TOKEN
+    local_path_hint: "backend-api"
+    test_command: "go test ./..."
+    default_labels: ["devops-agent", "approved"]
+
+  web-app:
+    provider: github
+    repo: your-org/web-app
+    default_branch: main
+    aliases: ["web", "frontend"]
+    read_token_env: GITHUB_READ_TOKEN
+    issue_token_env: GITHUB_ISSUE_TOKEN
+    local_path_hint: "web-app"
+    test_command: "npm run build"
+    default_labels: ["devops-agent", "approved"]

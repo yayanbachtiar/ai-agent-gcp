@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ai-agent-gcp — Safety-First GCP DevOps &amp; SRE Copilot</title>
+  <meta name="description" content="Open-source AI DevOps &amp; SRE copilot for Google Cloud Platform with code-enforced human-in-the-loop approvals, FinOps BigQuery billing, Hybrid RAG, and deterministic state-graph RCA." />
+  <style>
+    :root {
+      --bg: #0b1020;
+      --surface: #121a2f;
+      --surface-2: #18233e;
+      --border: #253458;
+      --text: #e6ecf8;
+      --muted: #9aa9c9;
+      --accent: #4f8cff;
+      --accent-2: #22d3ee;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --code-bg: #080c18;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    header {
+      border-bottom: 1px solid var(--border);
+      background: rgba(11, 16, 32, 0.9);
+      backdrop-filter: blur(10px);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .nav {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      font-weight: 700;
+      font-size: 1.05rem;
+      letter-spacing: -0.01em;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-badge {
+      font-size: 0.72rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(79, 140, 255, 0.16);
+      color: var(--accent-2);
+      border: 1px solid rgba(34, 211, 238, 0.35);
+    }
+    .nav-links {
+      display: flex;
+      gap: 20px;
+      font-size: 0.92rem;
+      flex-wrap: wrap;
+    }
+    .nav-links a { color: var(--muted); }
+    .nav-links a:hover { color: var(--text); text-decoration: none; }
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 48px 24px;
+    }
+    .hero {
+      padding: 56px 0 36px;
+      text-align: center;
+    }
+    .pill {
+      display: inline-block;
+      padding: 5px 14px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      background: rgba(52, 211, 153, 0.12);
+      color: var(--green);
+      border: 1px solid rgba(52, 211, 153, 0.3);
+      margin-bottom: 18px;
+    }
+    h1 {
+      font-size: clamp(2rem, 4.4vw, 3.2rem);
+      line-height: 1.15;
+      margin: 0 0 16px;
+      letter-spacing: -0.03em;
+    }
+    .subtitle {
+      max-width: 740px;
+      margin: 0 auto 28px;
+      color: var(--muted);
+      font-size: 1.08rem;
+    }
+    .cta-row {
+      display: flex;
+      justify-content: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 11px 20px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 0.95rem;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+    }
+    .btn.primary {
+      background: linear-gradient(135deg, var(--accent), #2563eb);
+      border-color: transparent;
+      color: #fff;
+    }
+    .btn:hover { text-decoration: none; opacity: 0.92; }
+    section { margin-top: 56px; }
+    h2 {
+      font-size: 1.6rem;
+      margin: 0 0 12px;
+      letter-spacing: -0.02em;
+    }
+    .section-lead {
+      color: var(--muted);
+      margin: 0 0 24px;
+      max-width: 760px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 18px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+    }
+    .card h3 {
+      margin: 0 0 8px;
+      font-size: 1.06rem;
+      color: var(--text);
+    }
+    .card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.93rem;
+    }
+    .tag {
+      display: inline-block;
+      margin-top: 12px;
+      font-size: 0.75rem;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      color: var(--accent-2);
+      border: 1px solid var(--border);
+    }
+    pre {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      overflow-x: auto;
+      font-size: 0.87rem;
+      line-height: 1.5;
+      color: #dbeafe;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    .callout {
+      background: rgba(251, 191, 36, 0.08);
+      border: 1px solid rgba(251, 191, 36, 0.3);
+      border-radius: 12px;
+      padding: 16px 20px;
+      color: #fde68a;
+      font-size: 0.94rem;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      font-size: 0.92rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    th { background: var(--surface-2); color: var(--text); }
+    td { color: var(--muted); }
+    footer {
+      margin-top: 72px;
+      border-top: 1px solid var(--border);
+      padding: 28px 24px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="nav">
+      <div class="brand">
+        <span>ai-agent-gcp</span>
+        <span class="brand-badge">Open Source · MIT</span>
+      </div>
+      <nav class="nav-links">
+        <a href="#architecture">Architecture</a>
+        <a href="#features">Features</a>
+        <a href="#slash-commands">Slash Commands</a>
+        <a href="#quickstart">Quick Start</a>
+        <a href="#security">Security</a>
+        <a href="https://github.com/yayanbachtiar/ai-agent-gcp">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div class="pill">Code-Enforced Human-in-the-Loop Safety</div>
+      <h1>Safety-First AI DevOps &amp; SRE Copilot for Google Cloud Platform</h1>
+      <p class="subtitle">
+        An open-source Slack, Telegram, and HTTP AI assistant for GCP workloads — combining
+        read-only Cloud Monitoring, Cloud Logging, BigQuery FinOps, Hybrid BM25 + Gemini RAG,
+        and deterministic State-Graph / CrewAI RCA behind HMAC-signed human approvals.
+      </p>
+      <div class="cta-row">
+        <a class="btn primary" href="#quickstart">Get Started</a>
+        <a class="btn" href="https://github.com/yayanbachtiar/ai-agent-gcp">View Repository</a>
+      </div>
+    </section>
+
+    <section id="architecture">
+      <h2>Architecture</h2>
+      <p class="section-lead">
+        The LLM never receives an execution tool. It can only inspect read-only telemetry or
+        <em>propose</em> infrastructure actions, which remain blocked until an authorized human
+        approver clicks <strong>Approve</strong> on an HMAC-signed card.
+      </p>
+      <pre><code>Slack (Client / DevOps Channels) · Telegram · /api/chat (JWT) · Alert &amp; Deploy Webhooks
+                                        │
+                                        ▼
+                 FastAPI Server / Slack Bolt (server.py / app.py)
+                                        │
+        ┌───────────────────────────────┼───────────────────────────────┐
+        ▼                               ▼                               ▼
+ Intent &amp; Slash Router        RBAC, Guardrails &amp; Policy       Thread Memory &amp;
+ (0-Token /ops commands)      (Code-Enforced Gate)            Hybrid RAG + Learned KB
+        │                               │                               │
+        ▼                               ▼                               ▼
+┌───────────────────┐       ┌───────────────────────┐       ┌────────────────────────┐
+│ READ-ONLY TOOLS   │       │ LANGGRAPH / CREWAI RCA │      │ APPROVAL-GATED ACTIONS │
+│ (No Approval)     │       │ (worker.py)            │      │ (Propose -&gt; HITL)      │
+├───────────────────┤       ├────────────────────────┤      ├────────────────────────┤
+│ get_gcp_metrics   │       │ LangGraph StateGraph   │      │ propose_rollback (Run) │
+│ get_finops_summary│       │   (triage -&gt; parallel  │      │ propose_scale (Run)    │
+│ check_infra_health│       │    fan-out -&gt; RCA)     │      │ propose_restart (Run)  │
+│ list_revisions    │       │ OR CrewAI              │      │ propose_deploy (Build) │
+│ get_ci_status     │       │ Log + DB + KB + History│      │ propose_add_kb         │
+│ query_readonly_sql│       └────────────────────────┘      │ create_github_issue    │
+│ answer_from_docs  │                                       └───────────┬────────────┘
+└───────────────────┘                                                   │ Human taps Approve
+                                                                        ▼
+                                                           execute_action() — verifies
+                                                           HMAC token + approved record
+                                                           + per-service policy bounds</code></pre>
+    </section>
+
+    <section id="features">
+      <h2>Core Capabilities</h2>
+      <p class="section-lead">Everything needed to run an autonomous-yet-safe SRE and FinOps copilot on Cloud Run.</p>
+      <div class="grid">
+        <div class="card">
+          <h3>Code-Enforced HITL Gate</h3>
+          <p><code>execute_action</code> is in <code>FORBIDDEN_TOOLS</code>. Rollbacks, scaling, restarts, deploys, and KB writes require HMAC-signed Slack/Telegram approval and pass <code>policies.yaml</code> bounds.</p>
+          <span class="tag">agent/approvals.py · agent/tokens.py</span>
+        </div>
+        <div class="card">
+          <h3>GCP Golden Signals &amp; FinOps</h3>
+          <p>Inspect Cloud Run p50/p95/p99 latency, 5xx, CPU/Memory, Cloud SQL, and Redis health. Query BigQuery Billing Export with <code>maximumBytesBilled</code> guardrails and Waste Advisor tips.</p>
+          <span class="tag">agent/devops/gcp_metrics.py · finops.py</span>
+        </div>
+        <div class="card">
+          <h3>0-Token Slack Slash Commands</h3>
+          <p>Deterministic <code>/ops billing</code>, <code>/ops metrics</code>, <code>/ops infra</code>, and <code>/ops finops</code> bypass the LLM completely with &lt;50ms ack and async Block Kit delivery.</p>
+          <span class="tag">agent/slash_commands.py</span>
+        </div>
+        <div class="card">
+          <h3>LangGraph &amp; CrewAI RCA</h3>
+          <p>Run deterministic <code>OpsIncidentGraph</code> (<code>OPS_ENGINE=graph</code>, using <code>langgraph.graph.StateGraph</code> with parallel fan-out &amp; Redis checkpoints) or <code>OpsIncidentCrew</code> (<code>OPS_ENGINE=crew</code>).</p>
+          <span class="tag">agent/graph.py · agent/crew/</span>
+        </div>
+        <div class="card">
+          <h3>Hybrid RAG &amp; Self-Learning KB</h3>
+          <p>Combines stdlib BM25 with Gemini Embeddings (<code>gemini-embedding-001</code>) plus permanent approval-gated KB entries via <code>propose_add_kb</code> or <code>/ops learn</code>.</p>
+          <span class="tag">agent/retrieval.py · agent/learned_kb.py</span>
+        </div>
+        <div class="card">
+          <h3>Deploy Notification Router</h3>
+          <p>Cloud Build post-deploy webhook (<code>/webhooks/deploy-notify</code>) parses Git trailers (<code>Slack-Thread:</code>, <code>Client-Note:</code>) to notify ops channels and client threads safely.</p>
+          <span class="tag">agent/deploy_router.py</span>
+        </div>
+        <div class="card">
+          <h3>RBAC, JWT API &amp; MCP Client</h3>
+          <p>Stateless HS256 JWT auth for <code>/api/chat</code>, tenant-scoped roles (<code>customer</code>, <code>outlet</code>, <code>admin_ho</code>, <code>admin_devops</code>), lazy tool discovery, and external MCP server integration.</p>
+          <span class="tag">agent/actor.py · auth.py · mcp_client.py</span>
+        </div>
+        <div class="card">
+          <h3>Observability, Evals &amp; Self-Engineer</h3>
+          <p>Optional zero-overhead LangSmith tracing, golden-incident replay evaluations, and an isolated GitHub Actions Self-Engineer that opens Draft PRs on approved issues.</p>
+          <span class="tag">agent/tracing.py · evals/ · scripts/</span>
+        </div>
+      </div>
+    </section>
+
+    <section id="slash-commands">
+      <h2>Deterministic Slash Commands (0 Token Cost)</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Command</th>
+            <th>Description</th>
+            <th>Channel Guard</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>/ops billing [YYYYMM] [share]</code></td>
+            <td>Monthly GCP spend by service from BigQuery Billing Export</td>
+            <td>DevOps channel only</td>
+          </tr>
+          <tr>
+            <td><code>/ops finops [share]</code></td>
+            <td>GCP billing + AI daily spend + Waste Advisor recommendations</td>
+            <td>DevOps channel only</td>
+          </tr>
+          <tr>
+            <td><code>/ops metrics [service] [15m|1h|6h|24h] [share]</code></td>
+            <td>Cloud Run p50/p95/p99 latency, 5xx rate, CPU/Memory</td>
+            <td>DevOps channel only</td>
+          </tr>
+          <tr>
+            <td><code>/ops infra [all|db|redis] [share]</code></td>
+            <td>Read-only Cloud SQL &amp; Redis connection / slow-query diagnostics</td>
+            <td>DevOps channel only</td>
+          </tr>
+          <tr>
+            <td><code>/ops learn [category] Title | Content</code></td>
+            <td>Propose a permanent Learned KB entry for human approval</td>
+            <td>Role &amp; approval gated</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="quickstart">
+      <h2>Quick Start</h2>
+      <pre><code># 1. Clone and create virtual environment
+git clone https://github.com/yayanbachtiar/ai-agent-gcp.git
+cd ai-agent-gcp
+python -m venv .venv &amp;&amp; source .venv/bin/activate
+pip install -r requirements.txt -r requirements-dev.txt
+
+# 2. Configure environment &amp; policies (never commit .env!)
+cp .env.example .env
+cp actors.example.yaml actors.yaml
+cp mcp_servers.example.yaml mcp_servers.yaml
+
+# 3. Build Knowledge Base index &amp; run test suite
+python -m agent.ingest
+pytest -q
+
+# 4. Run locally (Socket Mode or FastAPI Webhook Server)
+APP_MODE=socket python app.py
+APP_MODE=webhook uvicorn server:app --port 8080
+
+# 5. Deploy to Cloud Run
+gcloud builds submit --config cloudbuild.yaml .</code></pre>
+    </section>
+
+    <section id="security">
+      <h2>Security &amp; Credential Hygiene</h2>
+      <div class="callout">
+        <strong>Never commit secrets or private environment files.</strong> All tokens, API keys,
+        Slack/Telegram IDs, and database credentials must be injected via environment variables
+        or Secret Manager at runtime.
+      </div>
+      <ul>
+        <li><code>.env</code>, <code>data/</code>, and <code>*.db</code> are gitignored by default.</li>
+        <li><code>repos.yaml</code> only references environment variable <em>names</em> (e.g. <code>GITHUB_READ_TOKEN</code>), never raw tokens.</li>
+        <li><code>CHAT_JWT_SECRET</code>, <code>APPROVAL_TOKEN_SECRET</code>, <code>LOG_WEBHOOK_SECRET</code>, and <code>DEPLOY_WEBHOOK_SECRET</code> are validated with constant-time <code>hmac.compare_digest</code>.</li>
+        <li>Database tools enforce read-only <code>SELECT</code> / <code>WITH ... SELECT</code>, mandatory <code>LIMIT</code>, and automatic PII column redaction.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer>
+    Licensed under the MIT License · Built for the GCP &amp; SRE community ·
+    <a href="https://github.com/yayanbachtiar/ai-agent-gcp">yayanbachtiar/ai-agent-gcp</a>
+  </footer>
+</body>
+</html>

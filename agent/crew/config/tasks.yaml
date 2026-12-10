@@ -1,0 +1,174 @@
+investigate_logs_task:
+  description: >
+    Investigate GCP Cloud Logging for the incident or follow-up request below.
+
+    User request: {user_query}
+    Service hint: {service_hint}
+    Order ID hint: {order_id}
+    Reply language: {lang}
+
+    Prior Investigation Context (if this is a follow-up turn):
+    {prior_context}
+
+    Instructions:
+    1. Use `gcp_log_tool` to query recent ERROR/WARNING logs matching the
+       service hint, keywords, vendor names, or IDs from the user request and
+       prior context.
+    2. When the incident involves Firebase, Firestore, POS offline sync,
+       dead-letter transactions, `transaction_queue`, or POS orders missing from
+       the dashboard/reports, also use `firebase_sync_tool` (modes: `all`,
+       `dead_letters`, `unsynced`, `transaction_queue`, or `order`) to inspect
+       sync errors and retry counts in read-only mode.
+    3. Also use `incident_history_tool` (period="week" or hours=24) to check
+       whether this service or error pattern already occurred recently and what
+       prior RCA findings exist.
+    4. Extract the most relevant timestamps, HTTP status codes, stack traces,
+       Firestore `lastSyncError` / `syncAttempts`, and affected endpoints/outlets.
+    5. Summarize facts strictly from tool outputs (never fabricate log lines).
+  expected_output: >
+    A concise structured summary of GCP Cloud Logging findings: affected
+    service(s), time window, error counts/patterns, key stack trace excerpts,
+    and any extracted order/user/vendor identifiers.
+  agent: log_investigator
+
+analyze_db_and_fraud_task:
+  description: >
+    Cross-reference the log findings and user request against the read-only
+    database and internal knowledge base.
+
+    User request: {user_query}
+    Service hint: {service_hint}
+    Order ID hint: {order_id}
+    Reply language: {lang}
+
+    Prior Investigation Context (if this is a follow-up turn):
+    {prior_context}
+
+    Instructions:
+    1. Use `kb_tool` to look up relevant SOPs, troubleshooting runbooks, or
+       data schemas.
+    2. If an order ID is mentioned (or discovered in logs), run
+       `order_fraud_check_tool`.
+    3. Use `readonly_db_tool` with safe parameterized SELECT queries (single
+       SELECT only) to inspect anomalies, stuck/pending transactions, rate
+       limits, or entity IDs requested by the user.
+    4. Never attempt INSERT/UPDATE/DELETE/DDL and never expose redacted PII.
+  expected_output: >
+    A factual summary of database & fraud findings correlated with internal
+    SOPs, including queried entity IDs, counts, anomaly indicators, and
+    relevant runbook citations.
+  agent: db_fraud_analyst
+  context:
+    - investigate_logs_task
+
+advise_root_cause_task:
+  description: >
+    Synthesize the log findings and database/fraud analysis, inspect relevant
+    source files in strictly read-only mode, and produce the final 4-part
+    advisory report.
+
+    User request: {user_query}
+    Service hint: {service_hint}
+    Order ID hint: {order_id}
+    Reply language: {lang}
+
+    Prior Investigation Context (if this is a follow-up turn):
+    {prior_context}
+
+    Available Repositories (pass `repo_key` to `repo_read_tool`):
+    {available_repos}
+
+    Instructions:
+    1. If a file path, module, endpoint, or error symbol appears in the logs
+       or prior context, use `repo_read_tool` (`search_code`, `list_directory`,
+       `read_file`) with the matching `repo_key` to inspect the exact lines in
+       read-only mode.
+    2. Use `kb_tool` if additional architectural or runbook context is needed.
+    3. Do NOT attempt to create branches, open PRs, or execute mutations.
+    4. Write all narrative fields in the requested reply language ({lang}:
+       'id' = Indonesian, 'en' = English).
+    5. Return ONLY a valid JSON object (no surrounding markdown prose) with
+       these exact keys:
+       - "severity": one of "low", "medium", "high", "critical"
+       - "summary_and_impact": Part 1 — Summary & Impact correlated from GCP
+         Logs and Read-Only DB.
+       - "suspected_root_cause": Part 2 — Suspected Root Cause (specific
+         service, file/line, or query).
+       - "recommended_fix": Part 3 — Recommended Fix / Mitigation (concrete
+         code snippet or safe manual steps for the engineer to review/apply).
+       - "clarifying_question": Part 4 — Clarifying Question / Next Step
+         Prompt asking the user for additional business context or specific
+         drill-down targets.
+       - "log_summary": concise 2-4 line summary of GCP log findings for
+         session memory.
+       - "db_findings": concise 2-4 line summary of DB/fraud findings for
+         session memory.
+       - "needs_code_fix": boolean (true ONLY when this incident clearly
+         requires a source-code bugfix/PR in one of the available repositories;
+         false for general questions, transient infra blips, or data-only issues).
+       - "target_repo_key": repo key from Available Repositories (e.g. "go-ho",
+         "ho-new", "outlet", "go-outlet", "salon_pos"), or "" if none applies.
+       - "issue_title": concise GitHub Issue title (max 100 chars) when
+         needs_code_fix is true, else "".
+       - "code_locations": list of objects `{"file": "path/to/file", "line": 123, "reason": "why this line causes the error"}` verified via `repo_read_tool` or stack trace.
+       - "task_breakdown": ordered list of concrete engineering tasks (strings)
+         to fix the bug safely.
+       - "verification_steps": list of test/verification commands or checks
+         (strings) to confirm the fix.
+  expected_output: >
+    A valid JSON object containing severity, summary_and_impact,
+    suspected_root_cause, recommended_fix, clarifying_question, log_summary,
+    db_findings, needs_code_fix, target_repo_key, issue_title, code_locations,
+    task_breakdown, and verification_steps.
+  agent: root_cause_advisor
+  context:
+    - investigate_logs_task
+    - analyze_db_and_fraud_task
+
+summarize_incidents_task:
+  description: >
+    Collect and summarize all error alerts, prior RCAs, and production errors
+    matching the user's recap request below.
+
+    User request: {user_query}
+    Service hint: {service_hint}
+    Requested time window: {time_window}
+    Reply language: {lang}
+
+    Prior Investigation Context (if this is a follow-up turn):
+    {prior_context}
+
+    Instructions:
+    1. Call `incident_history_tool` using the requested time window (e.g.
+       period="today", "yesterday", "week", or explicit hours) and service
+       filter (if specified) with `include_slack_history=true`.
+    2. Also call `gcp_log_tool` (severity="ERROR", hours=24 or matching the
+       requested window) to catch any live GCP Cloud Logging errors that did
+       not trigger a webhook alert yet.
+    3. Deduplicate and group all observed errors by service, severity,
+       endpoint, and occurrence count. Never fabricate errors — if both
+       sources show 0 errors, state that clearly and transparently.
+    4. Write all narrative fields in the requested reply language ({lang}:
+       'id' = Indonesian, 'en' = English).
+    5. Return ONLY a valid JSON object (no surrounding markdown prose) with
+       these exact keys:
+       - "severity": highest observed severity ("low", "medium", "high",
+         "critical"; use "low" if 0 errors).
+       - "summary_and_impact": Executive recap of all errors in the requested
+         timeframe (total unique incidents, total occurrences, breakdown per
+         service with bullet points of each error + timestamp + count).
+       - "suspected_root_cause": Consolidated root-cause patterns across the
+         observed errors (highlighting recurring issues or top noisy services).
+       - "recommended_fix": Prioritized action checklist for the engineering
+         team (ordered from highest severity / frequency first).
+       - "clarifying_question": Ask which specific incident, service, or
+         endpoint the user wants to investigate deeper in this thread.
+       - "log_summary": concise 2-4 line summary of collected error counts and
+         affected services for follow-up session memory.
+       - "db_findings": "" (empty string unless DB findings were already in
+         prior context).
+  expected_output: >
+    A valid JSON object containing severity, summary_and_impact,
+    suspected_root_cause, recommended_fix, clarifying_question, log_summary,
+    and db_findings.
+  agent: incident_summarizer

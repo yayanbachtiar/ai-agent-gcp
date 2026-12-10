@@ -1,0 +1,32 @@
+# Systemd unit for running the CrewAI RQ Worker alongside Redis on a GCP Compute VM.
+#
+# Install:
+#   sudo cp deploy/ops-crewai-worker.service /etc/systemd/system/
+#   sudo mkdir -p /etc/gcp-ai-agent
+#   sudo cp .env.example /etc/gcp-ai-agent/worker.env  # fill real secrets, chmod 600
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now ops-crewai-worker
+
+[Unit]
+Description=GCP AI Agent CrewAI RQ Worker
+After=network-online.target redis-server.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ops-worker
+Group=ops-worker
+WorkingDirectory=/opt/gcp-ai-agent
+EnvironmentFile=/etc/gcp-ai-agent/worker.env
+ExecStart=/opt/gcp-ai-agent/.venv/bin/python /opt/gcp-ai-agent/worker.py
+Restart=always
+RestartSec=5
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/gcp-ai-agent/data
+
+[Install]
+WantedBy=multi-user.target

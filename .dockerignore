@@ -1,0 +1,14 @@
+.git
+.venv
+.venv312
+.env
+.env.*
+!.env.example
+__pycache__
+*.pyc
+.pytest_cache
+data/
+tests/
+docs/
+deploy/
+mcp_kb_server.py
