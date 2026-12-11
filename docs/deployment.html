@@ -69,6 +69,58 @@
 </tbody>
 </table>
 <p>The worker on Compute Engine (see below) needs <code>roles/logging.viewer</code> on its service account, and <code>roles/datastore.user</code> only if <code>AUDIT_BACKEND=firestore</code>.</p>
+
+<h2>Which GCP account does the agent use?</h2>
+<p>Not your personal Google account. The agent authenticates with <strong>Application Default Credentials (ADC)</strong> — Google's standard way for code running on GCP to prove who it is:</p>
+<ul>
+<li><strong>On Cloud Run</strong>, the agent runs as the runtime <strong>service account</strong> — a robot account that belongs to your project, not to a person. The pipeline deploys with <code>--service-account=devops-agent-sa@$PROJECT_ID.iam.gserviceaccount.com</code>, so every GCP API call the agent makes (Monitoring, Logging, Cloud Run) is done as that service account, limited to the roles in the table above.</li>
+<li><strong>On your laptop</strong>, ADC comes from <code>gcloud auth application-default login</code> (your own credentials, for local development only) or from the <code>GOOGLE_APPLICATION_CREDENTIALS</code> environment variable pointing at a service-account key file.</li>
+<li>The project the agent talks to comes from the <code>GCP_PROJECT_ID</code> environment variable (on Cloud Run it is set by the pipeline; locally you set it in <code>.env</code>).</li>
+<li>Gemini is separate: it uses a <code>GEMINI_API_KEY</code> from Google AI Studio, not your GCP account. Slack and Telegram each use their own bot tokens.</li>
+</ul>
+
+<h2>Setting up the service account (step by step)</h2>
+<p>Do this once per GCP project. The example below uses <code>your-gcp-project-id</code> as a placeholder — replace it with your own project ID (and the region/service name if yours differ). Your project number (needed in step 3) is shown on the GCP Console dashboard, or run <code>gcloud projects describe $PROJECT_ID --format="value(projectNumber)"</code>.</p>
+<pre><code>export PROJECT_ID=your-gcp-project-id
+export REGION=asia-southeast2
+export SA="devops-agent-sa@$PROJECT_ID.iam.gserviceaccount.com"
+
+# 1. Create the service account
+gcloud iam service-accounts create devops-agent-sa \
+  --display-name="DevOps AI Agent" \
+  --project=$PROJECT_ID
+
+# 2. Grant the required roles (least privilege)
+for ROLE in monitoring.viewer logging.viewer run.developer; do
+  gcloud projects add-iam-policy-binding $PROJECT_ID \
+    --member="serviceAccount:$SA" --role="roles/$ROLE"
+done
+
+# Optional, only if you use them:
+#   Firestore approvals/audit:
+#   gcloud projects add-iam-policy-binding $PROJECT_ID \
+#     --member="serviceAccount:$SA" --role="roles/datastore.user"
+#   Cloud Build status checks:
+#   gcloud projects add-iam-policy-binding $PROJECT_ID \
+#     --member="serviceAccount:$SA" --role="roles/cloudbuild.builds.editor"
+#   FinOps / BigQuery billing export: the service account also needs
+#   roles/bigquery.jobUser on the project plus viewer access on the
+#   billing-export dataset.
+
+# 3. Let Cloud Build deploy AS this service account.
+#    Without this, `gcloud run deploy --service-account=...` fails
+#    with a permission error even though the service account exists.
+export PROJECT_NUMBER=$(gcloud projects describe $PROJECT_ID \
+  --format="value(projectNumber)")
+gcloud iam service-accounts add-iam-policy-binding $SA \
+  --member="serviceAccount:$PROJECT_NUMBER@cloudbuild.gserviceaccount.com" \
+  --role="roles/iam.serviceAccountUser" \
+  --project=$PROJECT_ID
+
+# 4. For local development only (no key file needed):
+gcloud auth application-default login
+# Then set GCP_PROJECT_ID in your .env file.</code></pre>
+<p>Never commit a service-account key file (<code>*.json</code>) to the repo. If you must create one (for CI, for example), use <code>gcloud iam service-accounts keys create</code>, store it in Secret Manager, and rotate it regularly.</p>
 <div class="callout warn"><strong>Note: the pipeline deploys with <code>--allow-unauthenticated</code>.</strong> That makes the Cloud Run URL public. It is the checked-in default, but think before keeping it: the webhook endpoints validate Slack/Telegram signatures and the <code>/api/chat</code> endpoint requires a JWT, yet a public URL is still a larger attack surface than a private one. If your Slack app can reach the service another way (for example behind a load balancer with Identity-Aware Proxy, or with Cloud Run ingress restricted), prefer that. This is a judgement call for your deployment, not something the docs can decide for you.</div>
 
 <h2>Secrets on Cloud Run</h2>
