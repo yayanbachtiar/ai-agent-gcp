@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FinOps &amp; Billing &middot; ai-agent-gcp Docs</title>
+<meta name="description" content="Understand your GCP spend: billing export, slash commands, budgets, and Waste Advisor tips.">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <a class="brand" href="index.html">ai-agent-gcp<span class="badge">Docs</span>
+    <small>Safety-first Slack DevOps &amp; SRE copilot for GCP</small></a>
+  <div class="search-box">
+    <input id="searchInput" type="search" placeholder="Search docs..." autocomplete="off" aria-label="Search documentation">
+    <div class="search-results" id="searchResults"></div>
+  </div>
+  <nav>
+<div class="nav-group">Getting Started</div>
+<a class="nav-link" href="index.html">Introduction</a>
+<a class="nav-link" href="quickstart.html">Quick Start</a>
+<div class="nav-group">Learn</div>
+<a class="nav-link" href="concepts.html">How It Works</a>
+<a class="nav-link" href="architecture.html">Architecture</a>
+<div class="nav-group">Setup &amp; Configuration</div>
+<a class="nav-link" href="configuration.html">Configuration</a>
+<a class="nav-link" href="deployment.html">Deployment</a>
+<div class="nav-group">Using It</div>
+<a class="nav-link" href="slack.html">Slack</a>
+<a class="nav-link" href="telegram-and-api.html">Telegram &amp; HTTP API</a>
+<a class="nav-link" href="knowledge-base.html">Knowledge Base</a>
+<a class="nav-link active" href="finops.html">FinOps &amp; Billing</a>
+<div class="nav-group">Reference &amp; Safety</div>
+<a class="nav-link" href="security.html">Security</a>
+<a class="nav-link" href="troubleshooting.html">Troubleshooting</a>
+<a class="nav-link" href="faq.html">FAQ</a>
+<a class="nav-link" href="glossary.html">Glossary</a>
+  </nav>
+</aside>
+<main class="content">
+  <div class="topbar"><button id="menuBtn" aria-label="Open navigation">&#9776;</button> ai-agent-gcp Docs</div>
+  <h1>FinOps &amp; Billing</h1>
+  <p class="lead">FinOps just means: knowing what your cloud costs, and why. The agent reads your actual billing data from BigQuery and reports it in Slack — with guardrails so a billing query can never surprise you with its own cost.</p>
+
+<h2>What you need first: the billing export</h2>
+<p><strong>BigQuery</strong> is Google's data warehouse — a place to run analytical queries over large tables. GCP can automatically export your detailed billing data into a BigQuery table every day. That export is the agent's source of truth for costs.</p>
+<p>To enable it: in the GCP Console, go to <strong>Billing &rarr; Billing export</strong> and turn on the <strong>Standard usage cost</strong> export to BigQuery. Then tell the agent where it lives:</p>
+<pre><code>GCP_BILLING_BQ_TABLE=your-project.billing_dataset.gcp_billing_export_v1_XXXXXX
+GCP_BILLING_BQ_PROJECT=your-project</code></pre>
+<p>Until these are set, the billing commands will report that billing is not configured.</p>
+
+<h2>Guardrails on billing queries</h2>
+<p>Querying BigQuery itself costs money (you pay per byte scanned), so the agent caps every billing query:</p>
+<ul>
+<li><code>GCP_BILLING_MAX_BYTES_BILLED</code> (default <code>200000000</code>, about 200 MB) — the maximum bytes a billing query may scan. Queries that would exceed it are refused.</li>
+<li><code>GCP_MONTHLY_BUDGET</code> (default <code>0</code> = unset) — your monthly budget, used for context in summaries.</li>
+<li><code>AI_DAILY_BUDGET_USD</code> (default <code>5.0</code>) — the daily budget for the agent's own AI (Gemini) spend, reported in the digest.</li>
+</ul>
+
+<h2>Commands</h2>
+<table>
+<thead><tr><th>Command</th><th>What you get</th></tr></thead>
+<tbody>
+<tr><td><code>/ops billing [YYYYMM]</code></td><td>This month's (or the given month's) GCP spend broken down by service.</td></tr>
+<tr><td><code>/ops finops</code></td><td>Billing + AI daily spend + Waste Advisor recommendations in one report.</td></tr>
+<tr><td><code>/ops metrics [service] [window]</code></td><td>Not billing, but related: latency, errors, CPU/memory — the numbers behind the cost.</td></tr>
+</tbody>
+</table>
+<p>Add <code>share</code> to any of these to post the result to the channel instead of showing it only to you.</p>
+
+<h2>What is the Waste Advisor?</h2>
+<p>The <strong>Waste Advisor</strong> is the agent's name for its cost-saving recommendations: idle resources, over-provisioned services, and usage patterns that cost more than they should. It appears in <code>/ops finops</code> output. Treat its suggestions as leads to verify, not as orders — it reads billing data, it doesn't know your business constraints.</p>
+
+<h2>Reading the numbers</h2>
+<ul>
+<li><strong>Spend by service</strong> tells you <em>where</em> the money goes (Cloud Run, Cloud SQL, Compute Engine, …). A sudden jump in one service is usually the first clue in a cost incident.</li>
+<li><strong>Golden Signals</strong> (latency, traffic, errors, saturation — see <a href="glossary.html">Glossary</a>) tell you <em>whether the spend buys performance</em>. High cost plus high latency usually means something is misconfigured, not just busy.</li>
+<li><strong>AI spend</strong> is tracked separately, so the agent's own Gemini usage never hides inside the infrastructure bill.</li>
+</ul>
+
+  <nav class="pager"><a href="knowledge-base.html"><small>&larr; Previous</small>Knowledge Base</a><a class="next" href="security.html"><small>Next &rarr;</small>Security</a></nav>
+  <div class="footer">
+    ai-agent-gcp &middot; MIT License &middot; <a href="https://github.com/yayanbachtiar/ai-agent-gcp">GitHub</a> &middot;
+    <a href="https://yayanbachtiar.github.io/ai-agent-gcp">Docs home</a> &middot;
+    An independent community project, not affiliated with Google LLC or Google Cloud.
+  </div>
+</main>
+<script>var SEARCH_INDEX=[{"t": "Introduction", "u": "index.html", "d": "What ai-agent-gcp is, who it is for, and the ideas behind it — in plain language.", "k": "introduction overview what is ai agent gcp slack devops sre copilot beginner start here"}, {"t": "Quick Start", "u": "quickstart.html", "d": "Install ai-agent-gcp, configure it, run it locally, and deploy it to Cloud Run in under an hour.", "k": "quick start install setup run locally deploy cloud run first steps tutorial"}, {"t": "How It Works", "u": "concepts.html", "d": "The agent's end-to-end flow in plain language: messages, intent, tools, memory, and the human approval gate.", "k": "how it works concepts flow intent router tools memory approval gate HITL human in the loop"}, {"t": "Architecture", "u": "architecture.html", "d": "Components, data flow, entry points, and the two RCA engines (LangGraph and CrewAI).", "k": "architecture components data flow fastapi slack bolt webhook socket mode worker redis langgraph crewai RCA"}, {"t": "Configuration", "u": "configuration.html", "d": "Every setting in .env.example, grouped by purpose — plus policies.yaml, actors.yaml, repos.yaml, and mcp_servers.yaml.", "k": "configuration env variables settings policies.yaml actors.yaml repos.yaml mcp_servers.yaml RBAC"}, {"t": "Deployment", "u": "deployment.html", "d": "Deploy ai-agent-gcp to Cloud Run with Cloud Build, the required IAM roles, and Secret Manager.", "k": "deployment cloud run cloud build docker artifact registry IAM roles secret manager service account"}, {"t": "Slack", "u": "slack.html", "d": "Set up the Slack app, channels, and the deterministic /ops slash commands.", "k": "slack setup app mentions slash commands /ops billing metrics infra finops learn channels"}, {"t": "Telegram & HTTP API", "u": "telegram-and-api.html", "d": "Telegram handoff and approvals, plus the authenticated /api/chat HTTP endpoint with JWT.", "k": "telegram botfather handoff approvals HTTP API /api/chat JWT auth actor roles"}, {"t": "Knowledge Base", "u": "knowledge-base.html", "d": "How the agent answers from your docs: Markdown runbooks, BM25 + Gemini hybrid search, /ops learn, and the MCP KB server.", "k": "knowledge base runbooks BM25 RAG hybrid search embeddings learn MCP KB server docs authoring"}, {"t": "FinOps & Billing", "u": "finops.html", "d": "Understand your GCP spend: billing export, slash commands, budgets, and Waste Advisor tips.", "k": "finops billing bigquery billing export costs spend budget waste advisor /ops billing"}, {"t": "Security", "u": "security.html", "d": "The safety model: human-in-the-loop, HMAC-signed approvals, secrets hygiene, and read-only SQL rules.", "k": "security HITL HMAC approval secrets secret manager PII redaction read-only SQL guardrails"}, {"t": "Troubleshooting", "u": "troubleshooting.html", "d": "Common problems and their fixes — only grounded ones, based on the code and configuration.", "k": "troubleshooting problems errors fix debug common issues"}, {"t": "FAQ", "u": "faq.html", "d": "Frequently asked questions about ai-agent-gcp.", "k": "faq questions answers cost free self hosted"}, {"t": "Glossary", "u": "glossary.html", "d": "Plain-language definitions of every GCP and project term used in these docs.", "k": "glossary terms definitions GCP cloud run cloud sql bigquery secret manager pubsub"}];</script>
+<script src="assets/app.js"></script>
+</body>
+</html>

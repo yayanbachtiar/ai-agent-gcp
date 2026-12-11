@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quick Start &middot; ai-agent-gcp Docs</title>
+<meta name="description" content="Install ai-agent-gcp, configure it, run it locally, and deploy it to Cloud Run in under an hour.">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <a class="brand" href="index.html">ai-agent-gcp<span class="badge">Docs</span>
+    <small>Safety-first Slack DevOps &amp; SRE copilot for GCP</small></a>
+  <div class="search-box">
+    <input id="searchInput" type="search" placeholder="Search docs..." autocomplete="off" aria-label="Search documentation">
+    <div class="search-results" id="searchResults"></div>
+  </div>
+  <nav>
+<div class="nav-group">Getting Started</div>
+<a class="nav-link" href="index.html">Introduction</a>
+<a class="nav-link active" href="quickstart.html">Quick Start</a>
+<div class="nav-group">Learn</div>
+<a class="nav-link" href="concepts.html">How It Works</a>
+<a class="nav-link" href="architecture.html">Architecture</a>
+<div class="nav-group">Setup &amp; Configuration</div>
+<a class="nav-link" href="configuration.html">Configuration</a>
+<a class="nav-link" href="deployment.html">Deployment</a>
+<div class="nav-group">Using It</div>
+<a class="nav-link" href="slack.html">Slack</a>
+<a class="nav-link" href="telegram-and-api.html">Telegram &amp; HTTP API</a>
+<a class="nav-link" href="knowledge-base.html">Knowledge Base</a>
+<a class="nav-link" href="finops.html">FinOps &amp; Billing</a>
+<div class="nav-group">Reference &amp; Safety</div>
+<a class="nav-link" href="security.html">Security</a>
+<a class="nav-link" href="troubleshooting.html">Troubleshooting</a>
+<a class="nav-link" href="faq.html">FAQ</a>
+<a class="nav-link" href="glossary.html">Glossary</a>
+  </nav>
+</aside>
+<main class="content">
+  <div class="topbar"><button id="menuBtn" aria-label="Open navigation">&#9776;</button> ai-agent-gcp Docs</div>
+  <h1>Quick Start</h1>
+  <p class="lead">From zero to a working bot in four steps: install, configure, build the knowledge index, run. No GCP account is needed for local testing — you only need one when you deploy.</p>
+
+<div class="callout note"><strong>Before you start, you need:</strong>
+Python 3.12, <code>git</code>, a Slack workspace where you can create an app (or just test locally first), and a Gemini API key from <a href="https://aistudio.google.com/">Google AI Studio</a> (free tier is enough to try). For deployment you will also need a GCP project with billing enabled. Nothing here costs money to try locally.</div>
+
+<h2>Step 1 — Install</h2>
+<pre><code>git clone https://github.com/yayanbachtiar/ai-agent-gcp.git
+cd ai-agent-gcp
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt -r requirements-dev.txt</code></pre>
+<p>What this does: <code>python -m venv</code> creates an isolated Python environment so the project's libraries don't clash with anything else on your machine. <code>pip install</code> installs the libraries listed in <code>requirements.txt</code> (Slack, FastAPI, Gemini, database drivers) plus the test tools in <code>requirements-dev.txt</code>.</p>
+
+<h2>Step 2 — Configure</h2>
+<pre><code>cp .env.example .env
+# Now edit .env with your real values (see below)
+# Edit policies.yaml and repos.yaml to match your services and repositories</code></pre>
+<p>The <code>.env</code> file holds all secrets and settings. <strong>Never commit it</strong> — it is already in <code>.gitignore</code>. The minimum values to run locally:</p>
+<table>
+<thead><tr><th>Variable</th><th>What it is</th><th>Where to get it</th></tr></thead>
+<tbody>
+<tr><td><code>SLACK_BOT_TOKEN</code></td><td>Starts with <code>xoxb-</code>. Lets the bot post in Slack.</td><td><a href="https://api.slack.com/apps">api.slack.com/apps</a> &rarr; your app &rarr; OAuth &amp; Permissions</td></tr>
+<tr><td><code>SLACK_APP_TOKEN</code></td><td>Starts with <code>xapp-</code>. Used only for Socket Mode (local run).</td><td>Same app &rarr; Basic Information &rarr; App-Level Tokens</td></tr>
+<tr><td><code>SLACK_SIGNING_SECRET</code></td><td>Proves incoming Slack requests are genuine.</td><td>Same app &rarr; Basic Information</td></tr>
+<tr><td><code>GEMINI_API_KEY</code></td><td>Your Google AI Studio key for the Gemini language model.</td><td><a href="https://aistudio.google.com/">Google AI Studio</a></td></tr>
+<tr><td><code>APPROVER_SLACK_USER_ID</code></td><td>The Slack user ID (like <code>U012ABCDEF</code>) of the one person whose Approve/Deny taps count.</td><td>Slack &rarr; click the person's profile &rarr; copy member ID</td></tr>
+<tr><td><code>CLIENT_CHANNEL_ID</code></td><td>The Slack channel ID (like <code>C012ABCDEF</code>) the bot answers in.</td><td>Slack &rarr; channel details &rarr; copy channel ID</td></tr>
+</tbody>
+</table>
+<p>The bot token needs these Slack scopes (permissions): <code>app_mentions:read</code>, <code>channels:history</code>, <code>chat:write</code>, <code>groups:history</code>, <code>im:history</code>. Every other setting is optional and documented in <a href="configuration.html">Configuration</a>.</p>
+<div class="callout warn"><strong>Keep secrets out of git.</strong> <code>.env</code>, <code>data/</code>, and <code>*.db</code> files are git-ignored by default. On Cloud Run, secrets go in Secret Manager, not in the image — see <a href="deployment.html">Deployment</a>.</div>
+
+<h2>Step 3 — Build the knowledge index &amp; run the tests</h2>
+<pre><code>python -m agent.ingest
+pytest -q</code></pre>
+<p><code>python -m agent.ingest</code> reads every Markdown file in <code>knowledge/</code> and builds a search index (<code>data/kb_index.json</code>) so the bot can answer questions from your docs. <code>pytest -q</code> runs the project's test suite — it should pass before you deploy.</p>
+
+<h2>Step 4 — Run it</h2>
+<p>There are two ways to run the bot locally. Pick one:</p>
+<pre><code># Option A — Socket Mode (simplest for local testing)
+APP_MODE=socket python app.py
+
+# Option B — Webhook server (same mode Cloud Run uses)
+APP_MODE=webhook uvicorn server:app --port 8080</code></pre>
+<p><strong>Socket Mode</strong> means the bot opens one long-lived connection <em>outward</em> to Slack and listens for messages — no public URL needed, which is why it is the easy way to test on your laptop. <strong>Webhook mode</strong> means Slack sends HTTP requests <em>to</em> your server, so your server needs a public URL — that is how it runs on Cloud Run. Both modes run the same bot; only the transport differs.</p>
+<p>Once it is running, mention the bot in your client channel (<code>@YourBot hello</code>) — the bot only replies to messages that mention it.</p>
+
+<h2>Deploy to Cloud Run</h2>
+<pre><code>gcloud builds submit --config cloudbuild.yaml .</code></pre>
+<p>This builds the Docker image, runs the tests inside the image, pushes it to Artifact Registry, and deploys it as a Cloud Run service. Full details — including the IAM roles the service account needs — are in <a href="deployment.html">Deployment</a>.</p>
+
+<h2>What success looks like</h2>
+<ul>
+  <li><code>pytest -q</code> passes.</li>
+  <li>The bot replies in Slack when mentioned, and answers a question from your runbooks with a citation.</li>
+  <li><code>/ops billing</code> in the DevOps channel returns a billing summary (once billing export is configured).</li>
+  <li>Asking for a rollback produces an approval card — and nothing happens until the approver taps Approve.</li>
+</ul>
+<p>If something goes wrong, start with <a href="troubleshooting.html">Troubleshooting</a>.</p>
+
+  <nav class="pager"><a href="index.html"><small>&larr; Previous</small>Introduction</a><a class="next" href="concepts.html"><small>Next &rarr;</small>How It Works</a></nav>
+  <div class="footer">
+    ai-agent-gcp &middot; MIT License &middot; <a href="https://github.com/yayanbachtiar/ai-agent-gcp">GitHub</a> &middot;
+    <a href="https://yayanbachtiar.github.io/ai-agent-gcp">Docs home</a> &middot;
+    An independent community project, not affiliated with Google LLC or Google Cloud.
+  </div>
+</main>
+<script>var SEARCH_INDEX=[{"t": "Introduction", "u": "index.html", "d": "What ai-agent-gcp is, who it is for, and the ideas behind it — in plain language.", "k": "introduction overview what is ai agent gcp slack devops sre copilot beginner start here"}, {"t": "Quick Start", "u": "quickstart.html", "d": "Install ai-agent-gcp, configure it, run it locally, and deploy it to Cloud Run in under an hour.", "k": "quick start install setup run locally deploy cloud run first steps tutorial"}, {"t": "How It Works", "u": "concepts.html", "d": "The agent's end-to-end flow in plain language: messages, intent, tools, memory, and the human approval gate.", "k": "how it works concepts flow intent router tools memory approval gate HITL human in the loop"}, {"t": "Architecture", "u": "architecture.html", "d": "Components, data flow, entry points, and the two RCA engines (LangGraph and CrewAI).", "k": "architecture components data flow fastapi slack bolt webhook socket mode worker redis langgraph crewai RCA"}, {"t": "Configuration", "u": "configuration.html", "d": "Every setting in .env.example, grouped by purpose — plus policies.yaml, actors.yaml, repos.yaml, and mcp_servers.yaml.", "k": "configuration env variables settings policies.yaml actors.yaml repos.yaml mcp_servers.yaml RBAC"}, {"t": "Deployment", "u": "deployment.html", "d": "Deploy ai-agent-gcp to Cloud Run with Cloud Build, the required IAM roles, and Secret Manager.", "k": "deployment cloud run cloud build docker artifact registry IAM roles secret manager service account"}, {"t": "Slack", "u": "slack.html", "d": "Set up the Slack app, channels, and the deterministic /ops slash commands.", "k": "slack setup app mentions slash commands /ops billing metrics infra finops learn channels"}, {"t": "Telegram & HTTP API", "u": "telegram-and-api.html", "d": "Telegram handoff and approvals, plus the authenticated /api/chat HTTP endpoint with JWT.", "k": "telegram botfather handoff approvals HTTP API /api/chat JWT auth actor roles"}, {"t": "Knowledge Base", "u": "knowledge-base.html", "d": "How the agent answers from your docs: Markdown runbooks, BM25 + Gemini hybrid search, /ops learn, and the MCP KB server.", "k": "knowledge base runbooks BM25 RAG hybrid search embeddings learn MCP KB server docs authoring"}, {"t": "FinOps & Billing", "u": "finops.html", "d": "Understand your GCP spend: billing export, slash commands, budgets, and Waste Advisor tips.", "k": "finops billing bigquery billing export costs spend budget waste advisor /ops billing"}, {"t": "Security", "u": "security.html", "d": "The safety model: human-in-the-loop, HMAC-signed approvals, secrets hygiene, and read-only SQL rules.", "k": "security HITL HMAC approval secrets secret manager PII redaction read-only SQL guardrails"}, {"t": "Troubleshooting", "u": "troubleshooting.html", "d": "Common problems and their fixes — only grounded ones, based on the code and configuration.", "k": "troubleshooting problems errors fix debug common issues"}, {"t": "FAQ", "u": "faq.html", "d": "Frequently asked questions about ai-agent-gcp.", "k": "faq questions answers cost free self hosted"}, {"t": "Glossary", "u": "glossary.html", "d": "Plain-language definitions of every GCP and project term used in these docs.", "k": "glossary terms definitions GCP cloud run cloud sql bigquery secret manager pubsub"}];</script>
+<script src="assets/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Architecture &middot; ai-agent-gcp Docs</title>
+<meta name="description" content="Components, data flow, entry points, and the two RCA engines (LangGraph and CrewAI).">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <a class="brand" href="index.html">ai-agent-gcp<span class="badge">Docs</span>
+    <small>Safety-first Slack DevOps &amp; SRE copilot for GCP</small></a>
+  <div class="search-box">
+    <input id="searchInput" type="search" placeholder="Search docs..." autocomplete="off" aria-label="Search documentation">
+    <div class="search-results" id="searchResults"></div>
+  </div>
+  <nav>
+<div class="nav-group">Getting Started</div>
+<a class="nav-link" href="index.html">Introduction</a>
+<a class="nav-link" href="quickstart.html">Quick Start</a>
+<div class="nav-group">Learn</div>
+<a class="nav-link" href="concepts.html">How It Works</a>
+<a class="nav-link active" href="architecture.html">Architecture</a>
+<div class="nav-group">Setup &amp; Configuration</div>
+<a class="nav-link" href="configuration.html">Configuration</a>
+<a class="nav-link" href="deployment.html">Deployment</a>
+<div class="nav-group">Using It</div>
+<a class="nav-link" href="slack.html">Slack</a>
+<a class="nav-link" href="telegram-and-api.html">Telegram &amp; HTTP API</a>
+<a class="nav-link" href="knowledge-base.html">Knowledge Base</a>
+<a class="nav-link" href="finops.html">FinOps &amp; Billing</a>
+<div class="nav-group">Reference &amp; Safety</div>
+<a class="nav-link" href="security.html">Security</a>
+<a class="nav-link" href="troubleshooting.html">Troubleshooting</a>
+<a class="nav-link" href="faq.html">FAQ</a>
+<a class="nav-link" href="glossary.html">Glossary</a>
+  </nav>
+</aside>
+<main class="content">
+  <div class="topbar"><button id="menuBtn" aria-label="Open navigation">&#9776;</button> ai-agent-gcp Docs</div>
+  <h1>Architecture</h1>
+  <p class="lead">Two entry points, one brain. Slack and HTTP traffic arrive at a FastAPI server; heavy incident investigations run on a separate worker. Everything else is a tool behind the approval gate.</p>
+
+<h2>Big picture</h2>
+<div class="diagram">Slack (client channel vs internal DevOps channel) / Telegram / Alert &amp; deploy webhooks
+                                  │
+                                  ▼
+              FastAPI server (server.py)  or  Slack Bolt Socket Mode (app.py)
+                                  │
+        ┌─────────────────────────┼─────────────────────────┐
+        ▼                         ▼                         ▼
+  Intent router &amp;        Guardrails &amp; policy        Thread memory
+  channel guard           (code-enforced gate)       &amp; second brain
+        │                         │                         │
+        ▼                         ▼                         ▼
+  ┌──────────────┐      ┌───────────────────┐      ┌──────────────────┐
+  │ READ-ONLY    │      │ RCA ENGINES       │      │ APPROVAL-GATED   │
+  │ TOOLS        │      │ (worker.py)       │      │ ACTIONS          │
+  │ metrics, logs│      │ LangGraph graph   │      │ propose_* → HITL │
+  │ docs, SQL    │      │  OR CrewAI crew   │      │ → execute_action │
+  └──────────────┘      └───────────────────┘      └──────────────────┘
+        │                         │                         │
+        ▼                         ▼                         ▼
+  Cloud Monitoring,       Cloud Logging, DB, KB,     Cloud Run / systemd
+  Cloud SQL, Redis,       incident history            (only after approval)
+  BigQuery billing
+</div>
+
+<h2>Entry points</h2>
+<table>
+<thead><tr><th>File</th><th>What it is</th><th>When to use it</th></tr></thead>
+<tbody>
+<tr><td><code>server.py</code></td><td>FastAPI app (<code>server:api</code>) exposing webhook endpoints. Replies within 3 seconds; heavy work goes to background tasks or the Redis queue.</td><td>Production on Cloud Run (<code>APP_MODE=webhook</code>).</td></tr>
+<tr><td><code>app.py</code></td><td>Slack Bolt app in Socket Mode: one outbound connection to Slack, no public URL needed.</td><td>Local development (<code>APP_MODE=socket</code>).</td></tr>
+<tr><td><code>worker.py</code></td><td>CrewAI RQ worker that runs deep incident investigations from the Redis queue.</td><td>Compute Engine VM, next to Redis (see <code>deploy/docker-compose.yml</code>).</td></tr>
+<tr><td><code>mcp_kb_server.py</code></td><td>Stdio MCP server for editing the knowledge base from an AI coding IDE.</td><td>Local authoring of runbooks (see <a href="knowledge-base.html">Knowledge Base</a>).</td></tr>
+</tbody>
+</table>
+
+<h2>HTTP endpoints (server.py)</h2>
+<p>All of these are served by the FastAPI app. The webhook endpoints validate signatures/secrets and deduplicate event IDs in Redis.</p>
+<table>
+<thead><tr><th>Endpoint</th><th>Purpose</th></tr></thead>
+<tbody>
+<tr><td><code>GET /health</code>, <code>GET /healthz</code></td><td>Health check: returns <code>ok</code>, whether CrewAI is enabled, execution mode, and Redis status.</td></tr>
+<tr><td><code>POST /webhooks/slack/events</code></td><td>Slack Events API (mentions, messages).</td></tr>
+<tr><td><code>POST /webhooks/slack/commands</code></td><td>Slack slash commands (<code>/ops ...</code>).</td></tr>
+<tr><td><code>POST /webhooks/slack/interactions</code></td><td>Slack interactive components — the Approve/Deny buttons.</td></tr>
+<tr><td><code>POST /webhooks/telegram</code></td><td>Telegram bot webhook (updates + approval taps).</td></tr>
+<tr><td><code>POST /webhooks/logs</code></td><td>Inbound error-alert webhook from apps, Cloud Logging, or Cloud Monitoring (token-protected via query param).</td></tr>
+<tr><td><code>POST /webhooks/deploy-notify</code></td><td>Cloud Build post-deploy webhook (token-protected via query param).</td></tr>
+<tr><td><code>POST /api/chat</code></td><td>Authenticated chat API for apps. Requires a JWT (see <a href="telegram-and-api.html">Telegram &amp; HTTP API</a>). Returns 503 if <code>CHAT_JWT_SECRET</code> is empty.</td></tr>
+</tbody>
+</table>
+
+<h2>The two RCA engines</h2>
+<p>When something breaks, the agent investigates the incident with a <strong>root-cause analysis (RCA)</strong> engine. There are two, and you pick one with <code>OPS_ENGINE</code> (default: <code>crew</code>).</p>
+<h3>LangGraph engine (<code>OPS_ENGINE=graph</code>)</h3>
+<p>A deterministic state machine (<code>OpsIncidentGraph</code> in <code>agent/graph.py</code>): <strong>triage &rarr; gather evidence</strong> (Cloud Logging, database findings, knowledge-base docs, incident history — in parallel) <strong>&rarr; synthesize RCA</strong>. Each step checkpoints to Redis or memory, and the final summary is validated against a schema (<code>OpsAdvisorySchema</code>). It uses <code>langgraph.graph.StateGraph</code> when available, with a zero-dependency fallback. Choose this when you want predictable, repeatable, step-by-step investigations.</p>
+<h3>CrewAI engine (<code>OPS_ENGINE=crew</code>, the default)</h3>
+<p>A small team of read-only AI agents (<code>OpsIncidentCrew</code> in <code>agent/crew/</code>): <strong>Log Investigator</strong>, <strong>DB Analyst</strong>, <strong>Code Advisor</strong>, and <strong>Incident Summary</strong>. They run on the Compute Engine worker via a Redis RQ queue, with hard cost controls: at most 5 iterations (<code>CREW_MAX_ITER</code>, capped in code), 10 requests/minute, 20 jobs/hour. Choose this when you want a richer multi-agent investigation and already run the worker.</p>
+<div class="callout note"><strong>Both engines are read-only.</strong> They gather evidence and write summaries. Neither can restart, roll back, or deploy anything — those are approval-gated actions, handled separately.</div>
+
+<h2>Where state lives</h2>
+<table>
+<thead><tr><th>State</th><th>Default (local)</th><th>Production option</th></tr></thead>
+<tbody>
+<tr><td>Pending approvals</td><td>SQLite (<code>data/approvals.db</code>)</td><td>Firestore (<code>APPROVALS_BACKEND=firestore</code>) — survives Cloud Run restarts</td></tr>
+<tr><td>Audit log</td><td>JSONL file (<code>data/audit.log</code>)</td><td>Firestore mirror (<code>AUDIT_BACKEND=firestore</code>); Slack audit channel</td></tr>
+<tr><td>Sessions, dedup, queues</td><td>In-memory / Redis if <code>REDIS_URL</code> set</td><td>Redis on the Compute Engine VM (<code>deploy/docker-compose.yml</code>)</td></tr>
+<tr><td>Learned KB entries</td><td>File (<code>data/learned_kb.json</code>)</td><td>Firestore (<code>LEARNED_KB_BACKEND=firestore</code>)</td></tr>
+<tr><td>Learned DB checks</td><td>YAML (<code>LEARNED_CHECKS_BACKEND=yaml</code>)</td><td>Firestore</td></tr>
+</tbody>
+</table>
+<p>Local defaults are deliberately dependency-free so the project runs on a laptop with nothing but Python. Production swaps the same stores for durable ones with a single environment variable each.</p>
+
+<h2>Project layout</h2>
+<pre><code>agent/            # The bot: tools, guardrails, approvals, engines
+  devops/         # GCP: metrics, Cloud Run, Cloud Build, FinOps, infra health
+  crew/           # CrewAI RCA crew (agents, tasks, tools)
+  graph.py        # LangGraph RCA engine
+  tools.py        # Tool dispatcher + approval-gated executor
+  guardrails.py   # Allowlist, channel guard, prompt-injection checks
+  approvals.py    # Approval store + Slack cards
+  ...
+app.py server.py worker.py config.py   # Entry points + settings
+knowledge/        # Your Markdown runbooks (the bot's source of truth)
+memory/           # Optional team notes (decisions, people, incidents)
+policies.yaml repos.yaml checks.yaml  # Policy + registry + DB checks
+cloudbuild.yaml Dockerfile Dockerfile.worker
+evals/            # Golden-incident replay evaluation harness
+tests/            # pytest suite (run with: pytest -q)</code></pre>
+
+  <nav class="pager"><a href="concepts.html"><small>&larr; Previous</small>How It Works</a><a class="next" href="configuration.html"><small>Next &rarr;</small>Configuration</a></nav>
+  <div class="footer">
+    ai-agent-gcp &middot; MIT License &middot; <a href="https://github.com/yayanbachtiar/ai-agent-gcp">GitHub</a> &middot;
+    <a href="https://yayanbachtiar.github.io/ai-agent-gcp">Docs home</a> &middot;
+    An independent community project, not affiliated with Google LLC or Google Cloud.
+  </div>
+</main>
+<script>var SEARCH_INDEX=[{"t": "Introduction", "u": "index.html", "d": "What ai-agent-gcp is, who it is for, and the ideas behind it — in plain language.", "k": "introduction overview what is ai agent gcp slack devops sre copilot beginner start here"}, {"t": "Quick Start", "u": "quickstart.html", "d": "Install ai-agent-gcp, configure it, run it locally, and deploy it to Cloud Run in under an hour.", "k": "quick start install setup run locally deploy cloud run first steps tutorial"}, {"t": "How It Works", "u": "concepts.html", "d": "The agent's end-to-end flow in plain language: messages, intent, tools, memory, and the human approval gate.", "k": "how it works concepts flow intent router tools memory approval gate HITL human in the loop"}, {"t": "Architecture", "u": "architecture.html", "d": "Components, data flow, entry points, and the two RCA engines (LangGraph and CrewAI).", "k": "architecture components data flow fastapi slack bolt webhook socket mode worker redis langgraph crewai RCA"}, {"t": "Configuration", "u": "configuration.html", "d": "Every setting in .env.example, grouped by purpose — plus policies.yaml, actors.yaml, repos.yaml, and mcp_servers.yaml.", "k": "configuration env variables settings policies.yaml actors.yaml repos.yaml mcp_servers.yaml RBAC"}, {"t": "Deployment", "u": "deployment.html", "d": "Deploy ai-agent-gcp to Cloud Run with Cloud Build, the required IAM roles, and Secret Manager.", "k": "deployment cloud run cloud build docker artifact registry IAM roles secret manager service account"}, {"t": "Slack", "u": "slack.html", "d": "Set up the Slack app, channels, and the deterministic /ops slash commands.", "k": "slack setup app mentions slash commands /ops billing metrics infra finops learn channels"}, {"t": "Telegram & HTTP API", "u": "telegram-and-api.html", "d": "Telegram handoff and approvals, plus the authenticated /api/chat HTTP endpoint with JWT.", "k": "telegram botfather handoff approvals HTTP API /api/chat JWT auth actor roles"}, {"t": "Knowledge Base", "u": "knowledge-base.html", "d": "How the agent answers from your docs: Markdown runbooks, BM25 + Gemini hybrid search, /ops learn, and the MCP KB server.", "k": "knowledge base runbooks BM25 RAG hybrid search embeddings learn MCP KB server docs authoring"}, {"t": "FinOps & Billing", "u": "finops.html", "d": "Understand your GCP spend: billing export, slash commands, budgets, and Waste Advisor tips.", "k": "finops billing bigquery billing export costs spend budget waste advisor /ops billing"}, {"t": "Security", "u": "security.html", "d": "The safety model: human-in-the-loop, HMAC-signed approvals, secrets hygiene, and read-only SQL rules.", "k": "security HITL HMAC approval secrets secret manager PII redaction read-only SQL guardrails"}, {"t": "Troubleshooting", "u": "troubleshooting.html", "d": "Common problems and their fixes — only grounded ones, based on the code and configuration.", "k": "troubleshooting problems errors fix debug common issues"}, {"t": "FAQ", "u": "faq.html", "d": "Frequently asked questions about ai-agent-gcp.", "k": "faq questions answers cost free self hosted"}, {"t": "Glossary", "u": "glossary.html", "d": "Plain-language definitions of every GCP and project term used in these docs.", "k": "glossary terms definitions GCP cloud run cloud sql bigquery secret manager pubsub"}];</script>
+<script src="assets/app.js"></script>
+</body>
+</html>

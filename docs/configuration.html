@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Configuration &middot; ai-agent-gcp Docs</title>
+<meta name="description" content="Every setting in .env.example, grouped by purpose — plus policies.yaml, actors.yaml, repos.yaml, and mcp_servers.yaml.">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <a class="brand" href="index.html">ai-agent-gcp<span class="badge">Docs</span>
+    <small>Safety-first Slack DevOps &amp; SRE copilot for GCP</small></a>
+  <div class="search-box">
+    <input id="searchInput" type="search" placeholder="Search docs..." autocomplete="off" aria-label="Search documentation">
+    <div class="search-results" id="searchResults"></div>
+  </div>
+  <nav>
+<div class="nav-group">Getting Started</div>
+<a class="nav-link" href="index.html">Introduction</a>
+<a class="nav-link" href="quickstart.html">Quick Start</a>
+<div class="nav-group">Learn</div>
+<a class="nav-link" href="concepts.html">How It Works</a>
+<a class="nav-link" href="architecture.html">Architecture</a>
+<div class="nav-group">Setup &amp; Configuration</div>
+<a class="nav-link active" href="configuration.html">Configuration</a>
+<a class="nav-link" href="deployment.html">Deployment</a>
+<div class="nav-group">Using It</div>
+<a class="nav-link" href="slack.html">Slack</a>
+<a class="nav-link" href="telegram-and-api.html">Telegram &amp; HTTP API</a>
+<a class="nav-link" href="knowledge-base.html">Knowledge Base</a>
+<a class="nav-link" href="finops.html">FinOps &amp; Billing</a>
+<div class="nav-group">Reference &amp; Safety</div>
+<a class="nav-link" href="security.html">Security</a>
+<a class="nav-link" href="troubleshooting.html">Troubleshooting</a>
+<a class="nav-link" href="faq.html">FAQ</a>
+<a class="nav-link" href="glossary.html">Glossary</a>
+  </nav>
+</aside>
+<main class="content">
+  <div class="topbar"><button id="menuBtn" aria-label="Open navigation">&#9776;</button> ai-agent-gcp Docs</div>
+  <h1>Configuration</h1>
+  <p class="lead">All settings live in one file (.env) plus four small YAML files. This page lists every variable that actually exists in .env.example, grouped by what it does — nothing invented.</p>
+
+<div class="callout note"><strong>How configuration works.</strong> Copy <code>.env.example</code> to <code>.env</code> and fill in your values. <code>config.py</code> reads them at startup. Most settings have safe defaults, so a minimal <code>.env</code> (Slack tokens, Gemini key, approver, channel) is enough to start. Never commit a filled-in <code>.env</code>.</div>
+
+<h2>Slack &amp; Gemini (required)</h2>
+<table>
+<thead><tr><th>Variable</th><th>Default</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>SLACK_BOT_TOKEN</code></td><td>—</td><td>Bot token (<code>xoxb-…</code>). Scopes: <code>app_mentions:read</code>, <code>channels:history</code>, <code>chat:write</code>, <code>groups:history</code>, <code>im:history</code>.</td></tr>
+<tr><td><code>SLACK_APP_TOKEN</code></td><td>—</td><td>App-level token (<code>xapp-…</code>) for Socket Mode.</td></tr>
+<tr><td><code>SLACK_SIGNING_SECRET</code></td><td>—</td><td>Verifies Slack requests are genuine.</td></tr>
+<tr><td><code>GEMINI_API_KEY</code></td><td>—</td><td>Google AI Studio key for the Gemini model.</td></tr>
+<tr><td><code>GEMINI_MODEL</code></td><td><code>gemini-2.5-flash</code></td><td>Which Gemini model answers and investigates.</td></tr>
+<tr><td><code>BOT_NAME</code></td><td><code>Support Agent</code></td><td>The bot's display name.</td></tr>
+</tbody>
+</table>
+
+<h2>People &amp; channels</h2>
+<table>
+<thead><tr><th>Variable</th><th>Default</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>APPROVER_SLACK_USER_ID</code></td><td>—</td><td>The <strong>only</strong> user whose Approve/Deny/Execute taps count.</td></tr>
+<tr><td><code>CLIENT_CHANNEL_ID</code></td><td>—</td><td>The client support channel the bot answers in.</td></tr>
+<tr><td><code>AUDIT_CHANNEL_ID</code></td><td>—</td><td>Private channel where audit events are mirrored (optional, recommended).</td></tr>
+<tr><td><code>DEVOPS_CHANNEL_ID</code></td><td>—</td><td>Internal DevOps channel. When set, DevOps-only tools are blocked in the client channel.</td></tr>
+<tr><td><code>APPROVER_NAME</code></td><td><code>Approver</code></td><td>Name shown on approval cards.</td></tr>
+</tbody>
+</table>
+
+<h2>Free-tier tools</h2>
+<table>
+<thead><tr><th>Variable</th><th>Default</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>HEALTHCHECK_URLS</code></td><td>example URLs</td><td>Comma-separated URLs the <code>healthcheck</code> tool may probe.</td></tr>
+<tr><td><code>LOG_PATHS</code></td><td>example paths</td><td>Comma-separated log files <code>read_logs</code> may read (exact paths only).</td></tr>
+<tr><td><code>DOCS_DIR</code></td><td><code>knowledge</code></td><td>Docs folder for the knowledge base.</td></tr>
+</tbody>
+</table>
+
+<h2>Approval executor &amp; audit</h2>
+<table>
+<thead><tr><th>Variable</th><th>Default</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>ALLOWED_BINARIES</code></td><td><code>systemctl,docker</code></td><td>Binaries the executor may run (first token of the command). Keep narrow.</td></tr>
+<tr><td><code>APPROVALS_DB_PATH</code></td><td><code>data/approvals.db</code></td><td>Where the approval store lives (SQLite).</td></tr>
+<tr><td><code>AUDIT_LOG_PATH</code></td><td><code>data/audit.log</code></td><td>Where the audit log lives (JSONL).</td></tr>
+<tr><td><code>APPROVAL_TOKEN_SECRET</code></td><td>—</td><td>Long random string (<code>openssl rand -hex 32</code>) for HMAC-signed approval buttons. Empty = signer disabled, buttons carry bare IDs.</td></tr>
+<tr><td><code>POLICIES_PATH</code></td><td><code>policies.yaml</code></td><td>Path to the per-service policy file. Missing file = pre-policy behaviour.</td></tr>
+<tr><td><code>DEPLOY_COMMAND_TEMPLATE</code></td><td>—</td><td>Command template for <code>propose_deploy</code>, e.g. <code>deploy.sh {service}</code>. Empty = deploys cannot be proposed.</td></tr>
+</tbody>
+</table>
+
+<h2>Read-only database (order lookups)</h2>
+<table>
+<thead><tr><th>Variable</th><th>Default</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>DB_TYPE</code></td><td><code>mysql</code></td><td><code>mysql</code> (default) or <code>postgres</code>.</td></tr>
+<tr><td><code>DATABASE_URL</code></td><td>—</td><td>DSN for a <strong>read-only</strong> database user. Empty = order tools report "database not configured". Never use a write user.</td></tr>
+<tr><td><code>ORDER_TABLE</code></td><td><code>orders</code></td><td>Table the <code>checks.yaml</code> templates query (<code>{table}</code> placeholder).</td></tr>
+<tr><td><code>CHECKS_PATH</code></td><td><code>checks.yaml</code></td><td>Lookup + check templates.</td></tr>
+<tr><td><code>DB_STATEMENT_TIMEOUT_MS</code></td><td><code>5000</code></td><td>Hard per-query timeout.</td></tr>
+<tr><td><code>DB_MAX_ROWS</code></td><td><code>100</code></td><td>Hard per-query row cap.</td></tr>
+<tr><td><code>REDACTED_COLUMNS</code></td><td>email, phone, …</td><td>Columns replaced with <code>[redacted]</code> before any row reaches Slack.</td></tr>
+</tbody>
+</table>
+
+<h2>Durable storage (Firestore, opt-in)</h2>
+<p>Defaults keep local development working with no GCP at all. Set these to move state to Firestore on Cloud Run:</p>
+<table>
+<thead><tr><th>Variable</th><th>Default</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>APPROVALS_BACKEND</code></td><td><code>sqlite</code></td><td><code>firestore</code> moves pending approvals to Firestore (survives restarts).</td></tr>
+<tr><td><code>AUDIT_BACKEND</code></td><td><code>file</code></td><td><code>firestore</code> also mirrors audit events to Firestore; the JSONL file is still written.</td></tr>
+<tr><td><code>GCP_PROJECT_ID</code></td><td>—</td><td>Firestore project (defaults to the ambient project on Cloud Run).</td></tr>
+<tr><td><code>FIRESTORE_DATABASE</code></td><td><code>(default)</code></td><td>Firestore database name.</td></tr>
+<tr><td><code>LEARNED_CHECKS_BACKEND</code></td><td><code>yaml</code></td><td><code>yaml</code> or <code>firestore</code> for approver-approved learned DB checks.</td></tr>
+<tr><td><code>LEARNED_KB_BACKEND</code></td><td><code>file</code></td><td><code>file</code> or <code>firestore</code> for permanent learned KB entries.</td></tr>
+</tbody>
+</table>
+
+<h2>Telegram</h2>
+<table>
+<thead><tr><th>Variable</th><th>Default</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>TELEGRAM_BOT_TOKEN</code></td><td>—</td><td>From @BotFather. Secret: Secret Manager on Cloud Run, never committed.</td></tr>
+<tr><td><code>TELEGRAM_CHAT_ID</code></td><td>—</td><td>Approver's chat ID. Empty = auto-discovered from <code>getUpdates</code> (send <code>/start</code> to the bot first; or run <code>python -m agent.telegram</code> to print it).</td></tr>
+<tr><td><code>TELEGRAM_WEBHOOK_SECRET</code></td><td>—</td><td>Verifies incoming Telegram webhook calls.</td></tr>
+<tr><td><code>APPROVER_TELEGRAM_USER_ID</code></td><td>—</td><td>Numeric Telegram user ID allowed to tap Approve / Deny / Execute.</td></tr>
+<tr><td><code>ALLOWED_TELEGRAM_CHAT_IDS</code></td><td>—</td><td>Comma-separated allowlist of chat IDs permitted to trigger the bot.</td></tr>
+</tbody>
+</table>
+
+<h2>Modes, Redis &amp; CrewAI</h2>
+<table>
+<thead><tr><th>Variable</th><th>Default</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>APP_MODE</code></td><td><code>webhook</code></td><td><code>webhook</code> (FastAPI) or <code>socket</code> (Bolt Socket Mode).</td></tr>
+<tr><td><code>REDIS_URL</code></td><td>—</td><td>Redis broker + dedup/session/approval store, e.g. <code>redis://:password@10.128.0.10:6379/0</code>.</td></tr>
+<tr><td><code>REDIS_QUEUE_NAME</code></td><td><code>ops_crew</code></td><td>RQ queue name for incident jobs.</td></tr>
+<tr><td><code>DEDUP_TTL_SECONDS</code> / <code>APPROVAL_TTL_SECONDS</code></td><td><code>3600</code></td><td>How long dedup keys and approvals live.</td></tr>
+<tr><td><code>SESSION_TTL_SECONDS</code></td><td><code>86400</code></td><td>Session lifetime (24 h).</td></tr>
+<tr><td><code>CREW_ENABLED</code></td><td><code>false</code></td><td>Enable the CrewAI worker path.</td></tr>
+<tr><td><code>CREW_LLM_MODEL</code></td><td>—</td><td>Override; defaults to <code>gemini/&lt;GEMINI_MODEL&gt;</code>.</td></tr>
+<tr><td><code>CREW_MAX_ITER</code> / <code>CREW_MAX_RPM</code> / <code>CREW_MAX_JOBS_PER_HOUR</code></td><td><code>5 / 10 / 20</code></td><td>Hard cost/loop controls (<code>CREW_MAX_ITER</code> is capped at 5 in code).</td></tr>
+<tr><td><code>CREW_JOB_TIMEOUT_SECONDS</code></td><td><code>300</code></td><td>Per-job timeout.</td></tr>
+<tr><td><code>CREW_VERBOSE</code></td><td><code>false</code></td><td>Verbose CrewAI logging.</td></tr>
+</tbody>
+</table>
+
+<h2>GCP DevOps (Phase 5)</h2>
+<table>
+<thead><tr><th>Variable</th><th>Default</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>GCP_REGION</code></td><td><code>asia-southeast2</code></td><td>GCP region (Jakarta) for Cloud Run / SQL lookups.</td></tr>
+<tr><td><code>GCP_CLOUD_RUN_SERVICES</code></td><td>—</td><td>Comma-separated Cloud Run service names for digest &amp; metrics.</td></tr>
+<tr><td><code>GCP_CLOUD_SQL_INSTANCE</code></td><td>—</td><td>Cloud SQL instance name (<code>my-sql-instance</code> or <code>project:my-sql-instance</code>).</td></tr>
+<tr><td><code>GCP_REDIS_VM_NAME</code></td><td>—</td><td>Compute Engine VM name for Redis monitoring (optional).</td></tr>
+<tr><td><code>GCP_LOGGING_PROJECT_ID</code></td><td>—</td><td>Project for Cloud Logging queries.</td></tr>
+<tr><td><code>GCP_LOGGING_DEFAULT_HOURS</code> / <code>GCP_LOGGING_MAX_ENTRIES</code></td><td><code>1 / 25</code></td><td>Default log window and entry cap.</td></tr>
+<tr><td><code>DEVOPS_METRICS_WINDOW_MINUTES</code></td><td><code>60</code></td><td>Default metrics window.</td></tr>
+<tr><td><code>DEVOPS_DEPLOY_CORRELATION_HOURS</code></td><td><code>2</code></td><td>How far back to look for a deploy correlated with an error spike.</td></tr>
+</tbody>
+</table>
+
+<h2>RAG, RCA, auth, webhooks, FinOps</h2>
+<table>
+<thead><tr><th>Variable</th><th>Default</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>GEMINI_EMBEDDING_MODEL</code></td><td><code>gemini-embedding-001</code></td><td>Embedding model for hybrid RAG.</td></tr>
+<tr><td><code>HYBRID_RAG_ENABLED</code> / <code>RAG_MIN_COSINE</code></td><td><code>true / 0.52</code></td><td>Enable BM25+embedding search; minimum similarity to accept a chunk.</td></tr>
+<tr><td><code>OPS_ENGINE</code></td><td><code>crew</code></td><td>RCA engine: <code>crew</code> (CrewAI) or <code>graph</code> (LangGraph).</td></tr>
+<tr><td><code>RCA_MEMORY_HOURS</code></td><td><code>24</code></td><td>How far back RCA looks at incident history.</td></tr>
+<tr><td><code>UNIFIED_AGENT_MODE</code></td><td><code>false</code></td><td>Unified agent mode with lazy tool discovery.</td></tr>
+<tr><td><code>TOOL_OUTPUT_MAX_CHARS</code></td><td><code>2400</code></td><td>Tool results are clipped to this size before reaching the LLM.</td></tr>
+<tr><td><code>TAVILY_API_KEY</code></td><td>—</td><td>Optional web-search key for the unified agent.</td></tr>
+<tr><td><code>ACTORS_CONFIG_PATH</code></td><td><code>actors.yaml</code></td><td>RBAC config file (see below).</td></tr>
+<tr><td><code>DEFAULT_ACTOR_ROLE</code></td><td><code>admin_devops</code></td><td>Fallback role when no mapping matches.</td></tr>
+<tr><td><code>CHAT_JWT_SECRET</code></td><td>—</td><td>Secret for HS256 JWTs on <code>/api/chat</code>. Empty = the API returns 503.</td></tr>
+<tr><td><code>DEPLOY_WEBHOOK_SECRET</code></td><td>—</td><td>Secret for the <code>/webhooks/deploy-notify</code> endpoint.</td></tr>
+<tr><td><code>WATCH_TOWER_CHANNEL_ID</code></td><td>—</td><td>Channel for deploy-watch notifications.</td></tr>
+<tr><td><code>GCP_BILLING_BQ_TABLE</code> / <code>GCP_BILLING_BQ_PROJECT</code></td><td>—</td><td>BigQuery billing-export table and project for FinOps.</td></tr>
+<tr><td><code>GCP_BILLING_MAX_BYTES_BILLED</code></td><td><code>200000000</code></td><td>Safety cap on billed bytes per billing query.</td></tr>
+<tr><td><code>GCP_MONTHLY_BUDGET</code></td><td><code>0</code></td><td>Monthly budget (0 = unset).</td></tr>
+<tr><td><code>AI_DAILY_BUDGET_USD</code></td><td><code>5.0</code></td><td>Daily AI spend budget.</td></tr>
+<tr><td><code>DIGEST_ENABLED</code> / <code>DIGEST_TIME</code> / <code>DIGEST_TIMEZONE</code></td><td><code>false / 08:00 / Asia/Jakarta</code></td><td>Daily health digest schedule.</td></tr>
+<tr><td><code>SELF_ENGINEER_CLOUDBUILD_ENABLED</code></td><td><code>false</code></td><td>Autonomous Self-Engineer Cloud Build trigger.</td></tr>
+<tr><td><code>LANGSMITH_TRACING</code> / <code>LANGSMITH_API_KEY</code> / <code>LANGSMITH_PROJECT</code> / <code>LANGSMITH_ENDPOINT</code></td><td><code>false / — / ai-agent-gcp / —</code></td><td>Optional LangSmith-compatible tracing.</td></tr>
+<tr><td><code>GITHUB_ISSUE_APPROVAL_ENABLED</code></td><td><code>true</code></td><td>Slack-approved GitHub Issue handoff.</td></tr>
+<tr><td><code>REPOS_PATH</code></td><td><code>repos.yaml</code></td><td>Multi-org repo registry.</td></tr>
+<tr><td><code>MCP_SERVERS_PATH</code></td><td><code>mcp_servers.yaml</code></td><td>External MCP servers config.</td></tr>
+</tbody>
+</table>
+
+<h2>policies.yaml — per-service approval policies</h2>
+<p>Each service entry says which actions may be proposed for it, on which platform, and within which scaling bounds. The example file ships four services:</p>
+<pre><code>services:
+  backend-api:   # Cloud Run, production
+    platform: cloud_run
+    region: asia-southeast2
+    actions: [restart, rollback, scale, deploy]
+    min_instances_bounds: [0, 5]
+    max_instances_bounds: [1, 20]
+  web-app:       # Cloud Run, production
+    actions: [restart, rollback, scale]
+    min_instances_bounds: [0, 3]
+    max_instances_bounds: [1, 10]
+  api:           # systemd service
+    actions: [restart, deploy]
+  worker:        # systemd background worker
+    actions: [restart]</code></pre>
+<p>Supported actions: <code>restart</code>, <code>deploy</code>, <code>rollback</code>, <code>scale</code>, <code>run_command</code>. Supported platforms: <code>cloud_run</code>, <code>systemd</code>. Edit this file to match your real services — an action not listed here cannot be proposed for that service, and a scale outside the bounds is refused.</p>
+
+<h2>actors.yaml — who can do what (RBAC)</h2>
+<p>Copy <code>actors.example.yaml</code> to <code>actors.yaml</code> (or set <code>ACTORS_CONFIG_PATH</code>). Four roles exist:</p>
+<table>
+<thead><tr><th>Role</th><th>Meant for</th></tr></thead>
+<tbody>
+<tr><td><code>customer</code></td><td>End customers in a public channel — narrowest tool set.</td></tr>
+<tr><td><code>outlet</code></td><td>One store/branch (tenant-scoped by <code>tenant_id</code>).</td></tr>
+<tr><td><code>admin_ho</code></td><td>Head-office admins.</td></tr>
+<tr><td><code>admin_devops</code></td><td>Engineers — widest tool set, including DevOps tools.</td></tr>
+</tbody>
+</table>
+<p>Resolution order: (1) a matching <code>users.&lt;user_id&gt;</code> entry, (2) a matching <code>channels.&lt;channel_id&gt;</code> entry, (3) the DevOps/incident channel maps to <code>admin_devops</code>, (4) <code>DEFAULT_ACTOR_ROLE</code>. The agent filters its tools per role, so a customer never sees DevOps tools.</p>
+
+<h2>repos.yaml — repository registry</h2>
+<p>Registers the repos the agent may inspect (read-only) and raise GitHub issues in. <strong>Tokens are never stored here</strong> — each entry only names the environment variables that hold them:</p>
+<pre><code>repos:
+  backend-api:
+    provider: github
+    repo: your-org/backend-api
+    default_branch: main
+    aliases: ["api", "backend"]
+    read_token_env: GITHUB_READ_TOKEN
+    issue_token_env: GITHUB_ISSUE_TOKEN
+    test_command: "go test ./..."
+    default_labels: ["devops-agent", "approved"]</code></pre>
+
+<h2>mcp_servers.yaml — external MCP servers</h2>
+<p>Copy <code>mcp_servers.example.yaml</code> to <code>mcp_servers.yaml</code>. Each server can be <code>stdio</code> (a local command, e.g. <code>npx -y @notionhq/notion-mcp-server</code>) or <code>streamable_http</code> (a remote URL). Discovered tools are lazy-loaded (<code>core: false</code> by default) so they don't bloat the LLM's context until <code>discover_tools</code> finds them, and each server can restrict which roles may use it (<code>allowed_roles</code>).</p>
+
+  <nav class="pager"><a href="architecture.html"><small>&larr; Previous</small>Architecture</a><a class="next" href="deployment.html"><small>Next &rarr;</small>Deployment</a></nav>
+  <div class="footer">
+    ai-agent-gcp &middot; MIT License &middot; <a href="https://github.com/yayanbachtiar/ai-agent-gcp">GitHub</a> &middot;
+    <a href="https://yayanbachtiar.github.io/ai-agent-gcp">Docs home</a> &middot;
+    An independent community project, not affiliated with Google LLC or Google Cloud.
+  </div>
+</main>
+<script>var SEARCH_INDEX=[{"t": "Introduction", "u": "index.html", "d": "What ai-agent-gcp is, who it is for, and the ideas behind it — in plain language.", "k": "introduction overview what is ai agent gcp slack devops sre copilot beginner start here"}, {"t": "Quick Start", "u": "quickstart.html", "d": "Install ai-agent-gcp, configure it, run it locally, and deploy it to Cloud Run in under an hour.", "k": "quick start install setup run locally deploy cloud run first steps tutorial"}, {"t": "How It Works", "u": "concepts.html", "d": "The agent's end-to-end flow in plain language: messages, intent, tools, memory, and the human approval gate.", "k": "how it works concepts flow intent router tools memory approval gate HITL human in the loop"}, {"t": "Architecture", "u": "architecture.html", "d": "Components, data flow, entry points, and the two RCA engines (LangGraph and CrewAI).", "k": "architecture components data flow fastapi slack bolt webhook socket mode worker redis langgraph crewai RCA"}, {"t": "Configuration", "u": "configuration.html", "d": "Every setting in .env.example, grouped by purpose — plus policies.yaml, actors.yaml, repos.yaml, and mcp_servers.yaml.", "k": "configuration env variables settings policies.yaml actors.yaml repos.yaml mcp_servers.yaml RBAC"}, {"t": "Deployment", "u": "deployment.html", "d": "Deploy ai-agent-gcp to Cloud Run with Cloud Build, the required IAM roles, and Secret Manager.", "k": "deployment cloud run cloud build docker artifact registry IAM roles secret manager service account"}, {"t": "Slack", "u": "slack.html", "d": "Set up the Slack app, channels, and the deterministic /ops slash commands.", "k": "slack setup app mentions slash commands /ops billing metrics infra finops learn channels"}, {"t": "Telegram & HTTP API", "u": "telegram-and-api.html", "d": "Telegram handoff and approvals, plus the authenticated /api/chat HTTP endpoint with JWT.", "k": "telegram botfather handoff approvals HTTP API /api/chat JWT auth actor roles"}, {"t": "Knowledge Base", "u": "knowledge-base.html", "d": "How the agent answers from your docs: Markdown runbooks, BM25 + Gemini hybrid search, /ops learn, and the MCP KB server.", "k": "knowledge base runbooks BM25 RAG hybrid search embeddings learn MCP KB server docs authoring"}, {"t": "FinOps & Billing", "u": "finops.html", "d": "Understand your GCP spend: billing export, slash commands, budgets, and Waste Advisor tips.", "k": "finops billing bigquery billing export costs spend budget waste advisor /ops billing"}, {"t": "Security", "u": "security.html", "d": "The safety model: human-in-the-loop, HMAC-signed approvals, secrets hygiene, and read-only SQL rules.", "k": "security HITL HMAC approval secrets secret manager PII redaction read-only SQL guardrails"}, {"t": "Troubleshooting", "u": "troubleshooting.html", "d": "Common problems and their fixes — only grounded ones, based on the code and configuration.", "k": "troubleshooting problems errors fix debug common issues"}, {"t": "FAQ", "u": "faq.html", "d": "Frequently asked questions about ai-agent-gcp.", "k": "faq questions answers cost free self hosted"}, {"t": "Glossary", "u": "glossary.html", "d": "Plain-language definitions of every GCP and project term used in these docs.", "k": "glossary terms definitions GCP cloud run cloud sql bigquery secret manager pubsub"}];</script>
+<script src="assets/app.js"></script>
+</body>
+</html>

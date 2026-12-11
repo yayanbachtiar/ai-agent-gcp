@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Telegram &amp; HTTP API &middot; ai-agent-gcp Docs</title>
+<meta name="description" content="Telegram handoff and approvals, plus the authenticated /api/chat HTTP endpoint with JWT.">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <a class="brand" href="index.html">ai-agent-gcp<span class="badge">Docs</span>
+    <small>Safety-first Slack DevOps &amp; SRE copilot for GCP</small></a>
+  <div class="search-box">
+    <input id="searchInput" type="search" placeholder="Search docs..." autocomplete="off" aria-label="Search documentation">
+    <div class="search-results" id="searchResults"></div>
+  </div>
+  <nav>
+<div class="nav-group">Getting Started</div>
+<a class="nav-link" href="index.html">Introduction</a>
+<a class="nav-link" href="quickstart.html">Quick Start</a>
+<div class="nav-group">Learn</div>
+<a class="nav-link" href="concepts.html">How It Works</a>
+<a class="nav-link" href="architecture.html">Architecture</a>
+<div class="nav-group">Setup &amp; Configuration</div>
+<a class="nav-link" href="configuration.html">Configuration</a>
+<a class="nav-link" href="deployment.html">Deployment</a>
+<div class="nav-group">Using It</div>
+<a class="nav-link" href="slack.html">Slack</a>
+<a class="nav-link active" href="telegram-and-api.html">Telegram &amp; HTTP API</a>
+<a class="nav-link" href="knowledge-base.html">Knowledge Base</a>
+<a class="nav-link" href="finops.html">FinOps &amp; Billing</a>
+<div class="nav-group">Reference &amp; Safety</div>
+<a class="nav-link" href="security.html">Security</a>
+<a class="nav-link" href="troubleshooting.html">Troubleshooting</a>
+<a class="nav-link" href="faq.html">FAQ</a>
+<a class="nav-link" href="glossary.html">Glossary</a>
+  </nav>
+</aside>
+<main class="content">
+  <div class="topbar"><button id="menuBtn" aria-label="Open navigation">&#9776;</button> ai-agent-gcp Docs</div>
+  <h1>Telegram &amp; HTTP API</h1>
+  <p class="lead">Slack is where the team works. Telegram is where the approver gets pinged. And /api/chat lets your own apps talk to the agent over HTTP — with role-based access control.</p>
+
+<h2>Telegram</h2>
+<p>Telegram plays two roles: it is the <strong>escalation channel</strong> (questions the agent can't answer are forwarded to the approver with a summary) and a second place to <strong>approve or deny</strong> proposals.</p>
+<h3>Setup</h3>
+<ol>
+<li>Create a bot with <strong>@BotFather</strong> in Telegram and paste the token into <code>TELEGRAM_BOT_TOKEN</code>. Treat it as a secret.</li>
+<li>Open the bot in Telegram and send <code>/start</code>.</li>
+<li>Set <code>TELEGRAM_CHAT_ID</code> to the approver's chat ID — or leave it empty and let the bot auto-discover it from <code>getUpdates</code> (you can print it with <code>python -m agent.telegram</code>).</li>
+<li>Set <code>APPROVER_TELEGRAM_USER_ID</code> to the approver's numeric Telegram user ID — only this user may tap Approve / Deny / Execute.</li>
+<li>Optionally set <code>TELEGRAM_WEBHOOK_SECRET</code> (verifies webhook calls) and <code>ALLOWED_TELEGRAM_CHAT_IDS</code> (allowlist of chats that may trigger the bot).</li>
+<li>Point Telegram's webhook at <code>POST /webhooks/telegram</code> on your Cloud Run service.</li>
+</ol>
+<p>Task requests from Slack are summarized by the LLM and sent to the approver on Telegram, and "I don't know" escalations arrive there too.</p>
+
+<h2>HTTP API — POST /api/chat</h2>
+<p>Your own applications (an outlet app, a head-office dashboard, a customer app) can chat with the agent over HTTP. The endpoint is <code>POST /api/chat</code> on the FastAPI server.</p>
+<h3>Authentication</h3>
+<p>Requests must carry a <strong>JWT</strong> (JSON Web Token) in the <code>Authorization: Bearer &lt;token&gt;</code> header. The token is verified with <code>CHAT_JWT_SECRET</code> using HS256. If the secret is empty, the endpoint returns <code>503</code> with <code>chat API is not configured</code>. A bad or expired token returns <code>401</code>.</p>
+<p>The JWT identifies an <strong>actor</strong>: a <code>user_id</code>, a <code>role</code> (<code>customer</code>, <code>outlet</code>, <code>admin_ho</code>, or <code>admin_devops</code>), and a <code>tenant_id</code>. Roles are resolved from <code>actors.yaml</code> (see <a href="configuration.html">Configuration</a>), and the agent filters its tools per role — a customer literally cannot reach DevOps tools.</p>
+<h3>Request &amp; response</h3>
+<pre><code>POST /api/chat
+Authorization: Bearer &lt;jwt&gt;
+Content-Type: application/json
+
+{
+  "message": "Is the payment API healthy?",
+  "thread_id": "optional-thread-id"
+}</code></pre>
+<pre><code>{
+  "ok": true,
+  "reply": "...",
+  "thread_id": "http:&lt;user_id&gt;",
+  "actor": {
+    "user_id": "...",
+    "role": "outlet",
+    "tenant_id": "OUTLET-001"
+  }
+}</code></pre>
+<p>If <code>thread_id</code> is omitted, one is derived from the user ID (<code>http:&lt;user_id&gt;</code>), so follow-up messages from the same user keep their context. A missing <code>message</code> returns <code>400</code> (<code>message is required</code>).</p>
+<div class="callout note"><strong>Note.</strong> The exact JWT claims the agent expects (field names for user, role, and tenant) are defined in <code>agent/auth.py</code> — check that file when minting tokens from your own backend. This page does not invent the claim names.</div>
+
+<h2>Other webhooks</h2>
+<table>
+<thead><tr><th>Endpoint</th><th>Used by</th></tr></thead>
+<tbody>
+<tr><td><code>POST /webhooks/logs</code></td><td>Your apps, Cloud Logging, or Cloud Monitoring push error alerts here (protected by a <code>?token=</code> query parameter). The agent deduplicates alert storms in Redis and starts an investigation.</td></tr>
+<tr><td><code>POST /webhooks/deploy-notify</code></td><td>Cloud Build calls this after a deploy (protected by <code>?token=</code> and <code>DEPLOY_WEBHOOK_SECRET</code>). The agent parses Git trailers (<code>Slack-Thread:</code>, <code>Slack-Mention:</code>, <code>Client-Note:</code>) and posts deploy cards to the right channels.</td></tr>
+</tbody>
+</table>
+
+  <nav class="pager"><a href="slack.html"><small>&larr; Previous</small>Slack</a><a class="next" href="knowledge-base.html"><small>Next &rarr;</small>Knowledge Base</a></nav>
+  <div class="footer">
+    ai-agent-gcp &middot; MIT License &middot; <a href="https://github.com/yayanbachtiar/ai-agent-gcp">GitHub</a> &middot;
+    <a href="https://yayanbachtiar.github.io/ai-agent-gcp">Docs home</a> &middot;
+    An independent community project, not affiliated with Google LLC or Google Cloud.
+  </div>
+</main>
+<script>var SEARCH_INDEX=[{"t": "Introduction", "u": "index.html", "d": "What ai-agent-gcp is, who it is for, and the ideas behind it — in plain language.", "k": "introduction overview what is ai agent gcp slack devops sre copilot beginner start here"}, {"t": "Quick Start", "u": "quickstart.html", "d": "Install ai-agent-gcp, configure it, run it locally, and deploy it to Cloud Run in under an hour.", "k": "quick start install setup run locally deploy cloud run first steps tutorial"}, {"t": "How It Works", "u": "concepts.html", "d": "The agent's end-to-end flow in plain language: messages, intent, tools, memory, and the human approval gate.", "k": "how it works concepts flow intent router tools memory approval gate HITL human in the loop"}, {"t": "Architecture", "u": "architecture.html", "d": "Components, data flow, entry points, and the two RCA engines (LangGraph and CrewAI).", "k": "architecture components data flow fastapi slack bolt webhook socket mode worker redis langgraph crewai RCA"}, {"t": "Configuration", "u": "configuration.html", "d": "Every setting in .env.example, grouped by purpose — plus policies.yaml, actors.yaml, repos.yaml, and mcp_servers.yaml.", "k": "configuration env variables settings policies.yaml actors.yaml repos.yaml mcp_servers.yaml RBAC"}, {"t": "Deployment", "u": "deployment.html", "d": "Deploy ai-agent-gcp to Cloud Run with Cloud Build, the required IAM roles, and Secret Manager.", "k": "deployment cloud run cloud build docker artifact registry IAM roles secret manager service account"}, {"t": "Slack", "u": "slack.html", "d": "Set up the Slack app, channels, and the deterministic /ops slash commands.", "k": "slack setup app mentions slash commands /ops billing metrics infra finops learn channels"}, {"t": "Telegram & HTTP API", "u": "telegram-and-api.html", "d": "Telegram handoff and approvals, plus the authenticated /api/chat HTTP endpoint with JWT.", "k": "telegram botfather handoff approvals HTTP API /api/chat JWT auth actor roles"}, {"t": "Knowledge Base", "u": "knowledge-base.html", "d": "How the agent answers from your docs: Markdown runbooks, BM25 + Gemini hybrid search, /ops learn, and the MCP KB server.", "k": "knowledge base runbooks BM25 RAG hybrid search embeddings learn MCP KB server docs authoring"}, {"t": "FinOps & Billing", "u": "finops.html", "d": "Understand your GCP spend: billing export, slash commands, budgets, and Waste Advisor tips.", "k": "finops billing bigquery billing export costs spend budget waste advisor /ops billing"}, {"t": "Security", "u": "security.html", "d": "The safety model: human-in-the-loop, HMAC-signed approvals, secrets hygiene, and read-only SQL rules.", "k": "security HITL HMAC approval secrets secret manager PII redaction read-only SQL guardrails"}, {"t": "Troubleshooting", "u": "troubleshooting.html", "d": "Common problems and their fixes — only grounded ones, based on the code and configuration.", "k": "troubleshooting problems errors fix debug common issues"}, {"t": "FAQ", "u": "faq.html", "d": "Frequently asked questions about ai-agent-gcp.", "k": "faq questions answers cost free self hosted"}, {"t": "Glossary", "u": "glossary.html", "d": "Plain-language definitions of every GCP and project term used in these docs.", "k": "glossary terms definitions GCP cloud run cloud sql bigquery secret manager pubsub"}];</script>
+<script src="assets/app.js"></script>
+</body>
+</html>

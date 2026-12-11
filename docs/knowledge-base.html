@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Knowledge Base &middot; ai-agent-gcp Docs</title>
+<meta name="description" content="How the agent answers from your docs: Markdown runbooks, BM25 + Gemini hybrid search, /ops learn, and the MCP KB server.">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <a class="brand" href="index.html">ai-agent-gcp<span class="badge">Docs</span>
+    <small>Safety-first Slack DevOps &amp; SRE copilot for GCP</small></a>
+  <div class="search-box">
+    <input id="searchInput" type="search" placeholder="Search docs..." autocomplete="off" aria-label="Search documentation">
+    <div class="search-results" id="searchResults"></div>
+  </div>
+  <nav>
+<div class="nav-group">Getting Started</div>
+<a class="nav-link" href="index.html">Introduction</a>
+<a class="nav-link" href="quickstart.html">Quick Start</a>
+<div class="nav-group">Learn</div>
+<a class="nav-link" href="concepts.html">How It Works</a>
+<a class="nav-link" href="architecture.html">Architecture</a>
+<div class="nav-group">Setup &amp; Configuration</div>
+<a class="nav-link" href="configuration.html">Configuration</a>
+<a class="nav-link" href="deployment.html">Deployment</a>
+<div class="nav-group">Using It</div>
+<a class="nav-link" href="slack.html">Slack</a>
+<a class="nav-link" href="telegram-and-api.html">Telegram &amp; HTTP API</a>
+<a class="nav-link active" href="knowledge-base.html">Knowledge Base</a>
+<a class="nav-link" href="finops.html">FinOps &amp; Billing</a>
+<div class="nav-group">Reference &amp; Safety</div>
+<a class="nav-link" href="security.html">Security</a>
+<a class="nav-link" href="troubleshooting.html">Troubleshooting</a>
+<a class="nav-link" href="faq.html">FAQ</a>
+<a class="nav-link" href="glossary.html">Glossary</a>
+  </nav>
+</aside>
+<main class="content">
+  <div class="topbar"><button id="menuBtn" aria-label="Open navigation">&#9776;</button> ai-agent-gcp Docs</div>
+  <h1>Knowledge Base</h1>
+  <p class="lead">The agent's answers are only as good as your documents. This page explains how to write runbooks it can actually use — and how it learns new ones (only with approval).</p>
+
+<h2>How answering works</h2>
+<p>When someone asks a question, the agent searches your Markdown files in <code>knowledge/</code> in two ways at once — this is called <strong>hybrid search</strong>:</p>
+<ul>
+<li><strong>BM25</strong> — classic keyword search over the text (fast, exact, no AI needed). Implemented with the Python standard library; no external vector database required.</li>
+<li><strong>Gemini embeddings</strong> (<code>gemini-embedding-001</code>) — semantic search: it understands meaning, so "payment stuck" can match a runbook titled "QRIS timeouts". Only chunks scoring above <code>RAG_MIN_COSINE</code> (default <code>0.52</code>) are accepted.</li>
+</ul>
+<p>Every factual answer cites its source document and section. If nothing matches, the agent says <em>"I don't know based on the docs"</em> instead of guessing. Set <code>HYBRID_RAG_ENABLED=false</code> to use BM25 only.</p>
+
+<h2>Authoring docs the agent can use</h2>
+<p>Organize Markdown files under <code>knowledge/</code> by category (the layout described in the README):</p>
+<pre><code>knowledge/
+├── architecture/   # System diagrams, DB schemas, service maps
+├── features/       # Product workflows, menu steps, web URLs
+└── runbooks/       # Incident triage &amp; remediation SOPs</code></pre>
+<div class="callout note"><strong>Current state of the repo.</strong> The repository currently ships one example runbook (<code>knowledge/runbooks/example-runbook.md</code>) and a short README; the <code>architecture/</code> and <code>features/</code> folders do not exist yet. Create them as you add docs — the indexer picks up any <code>.md</code> file under <code>knowledge/</code>.</div>
+<p><strong>Use <code>##</code> headings for each topic.</strong> The indexer (<code>agent/ingest.py</code>) splits every file by its <code>##</code> headings into searchable chunks, so one heading = one retrievable answer:</p>
+<pre><code># High HTTP 5xx Runbook
+
+## Symptoms
+- Alert fires for HTTP 5xx &gt; 0 on a Cloud Run service.
+
+## Triage Steps
+1. Run `get_gcp_metrics` to inspect Latency p95, CPU/Memory, and Cloud SQL health.
+2. Run `get_ci_status` to check for deploys in the last 2 hours.
+3. If correlated with a recent deploy, call `propose_rollback`.</code></pre>
+<p>After editing docs, rebuild the index (it also runs automatically during <code>docker build</code>):</p>
+<pre><code>python -m agent.ingest</code></pre>
+
+<h2>Teaching the agent something new — with approval</h2>
+<p>There are two approval-gated ways to add permanent knowledge:</p>
+<ul>
+<li><strong><code>/ops learn [category] Title | Content</code></strong> in Slack — proposes a Learned KB entry; a human approves it first.</li>
+<li><strong><code>propose_add_kb</code></strong> — the agent itself proposes adding what it learned from resolving an incident.</li>
+</ul>
+<p>Learned entries are stored in <code>data/learned_kb.json</code> by default (<code>LEARNED_KB_BACKEND=file</code>), or in Firestore with <code>LEARNED_KB_BACKEND=firestore</code>. The same approval-gated pattern applies to database checks: <code>propose_add_check</code> adds a permanent check to <code>checks.yaml</code>-style storage (<code>LEARNED_CHECKS_BACKEND=yaml</code> or <code>firestore</code>).</p>
+
+<h2>Editing the KB from your AI coding IDE (MCP server)</h2>
+<p><code>mcp_kb_server.py</code> is a built-in <strong>stdio MCP server</strong> — MCP (Model Context Protocol) is a standard way for AI tools to call functions in your project. Add it to your AI coding IDE (Cursor, Claude Code, etc.) to manage the knowledge base directly from the editor:</p>
+<pre><code>pip install mcp</code></pre>
+<pre><code>{
+  "mcpServers": {
+    "ops-kb": {
+      "command": "/absolute/path/to/.venv/bin/python",
+      "args": ["/absolute/path/to/gcp-ai-agent/mcp_kb_server.py"],
+      "env": {
+        "OPS_KB_ROOT": "/absolute/path/to/gcp-ai-agent"
+      }
+    }
+  }
+}</code></pre>
+<table>
+<thead><tr><th>MCP tool</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>list_kb_docs(category="")</code></td><td>List Markdown files under <code>knowledge/</code> (optionally filtered by folder).</td></tr>
+<tr><td><code>read_kb_doc(rel_path)</code></td><td>Read one document, e.g. <code>runbooks/example-runbook.md</code>.</td></tr>
+<tr><td><code>search_kb(query, top_k=5)</code></td><td>Test BM25 search and citations against <code>data/kb_index.json</code>.</td></tr>
+<tr><td><code>upsert_kb_section(rel_path, section_heading, content, doc_title="", url="")</code></td><td>Create or update a <code>## section</code> and automatically rebuild the index.</td></tr>
+<tr><td><code>rebuild_kb_index()</code></td><td>Force-rebuild the index from all files under <code>knowledge/</code>.</td></tr>
+</tbody>
+</table>
+<div class="callout tip"><strong>Tip from the README.</strong> When you ship a new feature or fix a production incident, ask your coding assistant to call <code>upsert_kb_section</code> so the agent learns the new runbook immediately.</div>
+
+<h2>Long-term memory (memory/)</h2>
+<p>Separately, the optional <code>memory/</code> folder holds team context as Markdown — <code>decisions.md</code>, <code>people.md</code>, and an <code>incidents/</code> folder. These notes are loaded as background context for the agent. Never store credentials or secrets there.</p>
+
+  <nav class="pager"><a href="telegram-and-api.html"><small>&larr; Previous</small>Telegram &amp; HTTP API</a><a class="next" href="finops.html"><small>Next &rarr;</small>FinOps &amp; Billing</a></nav>
+  <div class="footer">
+    ai-agent-gcp &middot; MIT License &middot; <a href="https://github.com/yayanbachtiar/ai-agent-gcp">GitHub</a> &middot;
+    <a href="https://yayanbachtiar.github.io/ai-agent-gcp">Docs home</a> &middot;
+    An independent community project, not affiliated with Google LLC or Google Cloud.
+  </div>
+</main>
+<script>var SEARCH_INDEX=[{"t": "Introduction", "u": "index.html", "d": "What ai-agent-gcp is, who it is for, and the ideas behind it — in plain language.", "k": "introduction overview what is ai agent gcp slack devops sre copilot beginner start here"}, {"t": "Quick Start", "u": "quickstart.html", "d": "Install ai-agent-gcp, configure it, run it locally, and deploy it to Cloud Run in under an hour.", "k": "quick start install setup run locally deploy cloud run first steps tutorial"}, {"t": "How It Works", "u": "concepts.html", "d": "The agent's end-to-end flow in plain language: messages, intent, tools, memory, and the human approval gate.", "k": "how it works concepts flow intent router tools memory approval gate HITL human in the loop"}, {"t": "Architecture", "u": "architecture.html", "d": "Components, data flow, entry points, and the two RCA engines (LangGraph and CrewAI).", "k": "architecture components data flow fastapi slack bolt webhook socket mode worker redis langgraph crewai RCA"}, {"t": "Configuration", "u": "configuration.html", "d": "Every setting in .env.example, grouped by purpose — plus policies.yaml, actors.yaml, repos.yaml, and mcp_servers.yaml.", "k": "configuration env variables settings policies.yaml actors.yaml repos.yaml mcp_servers.yaml RBAC"}, {"t": "Deployment", "u": "deployment.html", "d": "Deploy ai-agent-gcp to Cloud Run with Cloud Build, the required IAM roles, and Secret Manager.", "k": "deployment cloud run cloud build docker artifact registry IAM roles secret manager service account"}, {"t": "Slack", "u": "slack.html", "d": "Set up the Slack app, channels, and the deterministic /ops slash commands.", "k": "slack setup app mentions slash commands /ops billing metrics infra finops learn channels"}, {"t": "Telegram & HTTP API", "u": "telegram-and-api.html", "d": "Telegram handoff and approvals, plus the authenticated /api/chat HTTP endpoint with JWT.", "k": "telegram botfather handoff approvals HTTP API /api/chat JWT auth actor roles"}, {"t": "Knowledge Base", "u": "knowledge-base.html", "d": "How the agent answers from your docs: Markdown runbooks, BM25 + Gemini hybrid search, /ops learn, and the MCP KB server.", "k": "knowledge base runbooks BM25 RAG hybrid search embeddings learn MCP KB server docs authoring"}, {"t": "FinOps & Billing", "u": "finops.html", "d": "Understand your GCP spend: billing export, slash commands, budgets, and Waste Advisor tips.", "k": "finops billing bigquery billing export costs spend budget waste advisor /ops billing"}, {"t": "Security", "u": "security.html", "d": "The safety model: human-in-the-loop, HMAC-signed approvals, secrets hygiene, and read-only SQL rules.", "k": "security HITL HMAC approval secrets secret manager PII redaction read-only SQL guardrails"}, {"t": "Troubleshooting", "u": "troubleshooting.html", "d": "Common problems and their fixes — only grounded ones, based on the code and configuration.", "k": "troubleshooting problems errors fix debug common issues"}, {"t": "FAQ", "u": "faq.html", "d": "Frequently asked questions about ai-agent-gcp.", "k": "faq questions answers cost free self hosted"}, {"t": "Glossary", "u": "glossary.html", "d": "Plain-language definitions of every GCP and project term used in these docs.", "k": "glossary terms definitions GCP cloud run cloud sql bigquery secret manager pubsub"}];</script>
+<script src="assets/app.js"></script>
+</body>
+</html>

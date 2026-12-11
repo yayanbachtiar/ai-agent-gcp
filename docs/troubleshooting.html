@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Troubleshooting &middot; ai-agent-gcp Docs</title>
+<meta name="description" content="Common problems and their fixes — only grounded ones, based on the code and configuration.">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <a class="brand" href="index.html">ai-agent-gcp<span class="badge">Docs</span>
+    <small>Safety-first Slack DevOps &amp; SRE copilot for GCP</small></a>
+  <div class="search-box">
+    <input id="searchInput" type="search" placeholder="Search docs..." autocomplete="off" aria-label="Search documentation">
+    <div class="search-results" id="searchResults"></div>
+  </div>
+  <nav>
+<div class="nav-group">Getting Started</div>
+<a class="nav-link" href="index.html">Introduction</a>
+<a class="nav-link" href="quickstart.html">Quick Start</a>
+<div class="nav-group">Learn</div>
+<a class="nav-link" href="concepts.html">How It Works</a>
+<a class="nav-link" href="architecture.html">Architecture</a>
+<div class="nav-group">Setup &amp; Configuration</div>
+<a class="nav-link" href="configuration.html">Configuration</a>
+<a class="nav-link" href="deployment.html">Deployment</a>
+<div class="nav-group">Using It</div>
+<a class="nav-link" href="slack.html">Slack</a>
+<a class="nav-link" href="telegram-and-api.html">Telegram &amp; HTTP API</a>
+<a class="nav-link" href="knowledge-base.html">Knowledge Base</a>
+<a class="nav-link" href="finops.html">FinOps &amp; Billing</a>
+<div class="nav-group">Reference &amp; Safety</div>
+<a class="nav-link" href="security.html">Security</a>
+<a class="nav-link active" href="troubleshooting.html">Troubleshooting</a>
+<a class="nav-link" href="faq.html">FAQ</a>
+<a class="nav-link" href="glossary.html">Glossary</a>
+  </nav>
+</aside>
+<main class="content">
+  <div class="topbar"><button id="menuBtn" aria-label="Open navigation">&#9776;</button> ai-agent-gcp Docs</div>
+  <h1>Troubleshooting</h1>
+  <p class="lead">Most problems with this project fall into four buckets: missing config, Slack wiring, GCP permissions, or the database. Work through them in order.</p>
+
+<h2>The bot doesn't reply when mentioned</h2>
+<ul>
+<li>Is it running? In Socket Mode, <code>APP_MODE=socket python app.py</code> must be up. In webhook mode, check <code>GET /health</code> on your Cloud Run URL.</li>
+<li>Is the bot invited to the channel? A Slack bot only sees channels it has joined.</li>
+<li>Are the tokens right? <code>SLACK_BOT_TOKEN</code> must start with <code>xoxb-</code>; <code>SLACK_APP_TOKEN</code> with <code>xapp-</code> (Socket Mode). A wrong token usually shows up as an auth error in the logs at startup.</li>
+<li>Did you mention it? The bot only replies to messages that mention it (<code>@YourBot ...</code>).</li>
+</ul>
+
+<h2>"Database not configured"</h2>
+<p>The order tools say this when <code>DATABASE_URL</code> is empty. That's by design — set a read-only DSN to enable them, or ignore it if you don't need order lookups. If you set it and still get errors, check: the database must be reachable from where the bot runs (Cloud Run needs a VPC connector or public IP with authorized networks), the user must be read-only, and the table must exist (default <code>orders</code>, or set <code>ORDER_TABLE</code>).</p>
+
+<h2>Approval buttons do nothing / "signer disabled"</h2>
+<ul>
+<li>If <code>APPROVAL_TOKEN_SECRET</code> is empty, buttons carry bare IDs and the signer is disabled. Set a long random secret (<code>openssl rand -hex 32</code>) and restart.</li>
+<li>Only the configured approver's taps count. If someone else taps, nothing happens — check <code>APPROVER_SLACK_USER_ID</code> (Slack) or <code>APPROVER_TELEGRAM_USER_ID</code> (Telegram).</li>
+<li>Approvals expire (<code>APPROVAL_TTL_SECONDS</code>, default 3600 s). An old card can't approve anymore — ask the agent to propose again.</li>
+</ul>
+
+<h2>Slash commands don't work</h2>
+<ul>
+<li><code>/ops ...</code> only works in the DevOps channel, and only if the slash command is registered in your Slack app with the right request URL (<code>/webhooks/slack/commands</code>).</li>
+<li>Billing commands need the BigQuery export configured (<code>GCP_BILLING_BQ_TABLE</code>); otherwise they report billing as not configured.</li>
+<li>Metrics/infra commands need the service account roles (<code>roles/monitoring.viewer</code>, <code>roles/logging.viewer</code>) and the service/instance names set (<code>GCP_CLOUD_RUN_SERVICES</code>, <code>GCP_CLOUD_SQL_INSTANCE</code>).</li>
+</ul>
+
+<h2>Tests fail (pytest)</h2>
+<p>Run the suite exactly as the project does: <code>pytest -q</code> from the repo root (the <code>pytest.ini</code> sets <code>testpaths = tests</code> and <code>pythonpath = .</code>). The Cloud Build pipeline runs the same command inside the image — if tests fail locally, the deploy will stop at the Test step too. Fix locally first.</p>
+
+<h2>The bot says "I don't know" a lot</h2>
+<p>That's the knowledge base, not the model. Check that <code>python -m agent.ingest</code> ran after your last doc edit, that your docs use <code>##</code> headings (the indexer splits on them), and that <code>DOCS_DIR</code> points at your folder. Use the MCP <code>search_kb</code> tool to test what the index actually returns for your question.</p>
+
+<h2>CrewAI jobs never run / queue stuck</h2>
+<ul>
+<li>CrewAI needs <code>CREW_ENABLED=true</code> and a reachable Redis (<code>REDIS_URL</code>). The default execution mode is <code>rq</code> (Redis queue); <code>inline</code> runs jobs in-process instead (<code>CREW_EXECUTION_MODE</code>).</li>
+<li>The worker must be running: <code>docker compose -f deploy/docker-compose.yml up -d --build</code> on the VM, with <code>REDIS_PASSWORD</code> set.</li>
+<li>Check <code>GET /health</code>: it reports <code>crew_enabled</code>, the execution mode, and Redis connectivity.</li>
+</ul>
+
+<h2>Costs: the bot itself is spending too much</h2>
+<p>CrewAI has hard caps: <code>CREW_MAX_ITER</code> (max 5, enforced in code), <code>CREW_MAX_RPM</code> (10), <code>CREW_MAX_JOBS_PER_HOUR</code> (20). The daily AI budget is <code>AI_DAILY_BUDGET_USD</code> (default $5). The slash commands cost zero tokens by design — prefer <code>/ops metrics</code> over asking the LLM for the same numbers. Also check the digest: it reports AI token spend every morning.</p>
+
+<h2>Something else?</h2>
+<p>Check the audit log (<code>data/audit.log</code>) and the audit Slack channel — every tool call and decision is recorded there. For evaluation regressions, the project ships a golden-incident replay harness (<code>evals/replay.py</code> with <code>evals/data/golden_incidents.yaml</code>); run it before deploying prompt or tool changes.</p>
+
+  <nav class="pager"><a href="security.html"><small>&larr; Previous</small>Security</a><a class="next" href="faq.html"><small>Next &rarr;</small>FAQ</a></nav>
+  <div class="footer">
+    ai-agent-gcp &middot; MIT License &middot; <a href="https://github.com/yayanbachtiar/ai-agent-gcp">GitHub</a> &middot;
+    <a href="https://yayanbachtiar.github.io/ai-agent-gcp">Docs home</a> &middot;
+    An independent community project, not affiliated with Google LLC or Google Cloud.
+  </div>
+</main>
+<script>var SEARCH_INDEX=[{"t": "Introduction", "u": "index.html", "d": "What ai-agent-gcp is, who it is for, and the ideas behind it — in plain language.", "k": "introduction overview what is ai agent gcp slack devops sre copilot beginner start here"}, {"t": "Quick Start", "u": "quickstart.html", "d": "Install ai-agent-gcp, configure it, run it locally, and deploy it to Cloud Run in under an hour.", "k": "quick start install setup run locally deploy cloud run first steps tutorial"}, {"t": "How It Works", "u": "concepts.html", "d": "The agent's end-to-end flow in plain language: messages, intent, tools, memory, and the human approval gate.", "k": "how it works concepts flow intent router tools memory approval gate HITL human in the loop"}, {"t": "Architecture", "u": "architecture.html", "d": "Components, data flow, entry points, and the two RCA engines (LangGraph and CrewAI).", "k": "architecture components data flow fastapi slack bolt webhook socket mode worker redis langgraph crewai RCA"}, {"t": "Configuration", "u": "configuration.html", "d": "Every setting in .env.example, grouped by purpose — plus policies.yaml, actors.yaml, repos.yaml, and mcp_servers.yaml.", "k": "configuration env variables settings policies.yaml actors.yaml repos.yaml mcp_servers.yaml RBAC"}, {"t": "Deployment", "u": "deployment.html", "d": "Deploy ai-agent-gcp to Cloud Run with Cloud Build, the required IAM roles, and Secret Manager.", "k": "deployment cloud run cloud build docker artifact registry IAM roles secret manager service account"}, {"t": "Slack", "u": "slack.html", "d": "Set up the Slack app, channels, and the deterministic /ops slash commands.", "k": "slack setup app mentions slash commands /ops billing metrics infra finops learn channels"}, {"t": "Telegram & HTTP API", "u": "telegram-and-api.html", "d": "Telegram handoff and approvals, plus the authenticated /api/chat HTTP endpoint with JWT.", "k": "telegram botfather handoff approvals HTTP API /api/chat JWT auth actor roles"}, {"t": "Knowledge Base", "u": "knowledge-base.html", "d": "How the agent answers from your docs: Markdown runbooks, BM25 + Gemini hybrid search, /ops learn, and the MCP KB server.", "k": "knowledge base runbooks BM25 RAG hybrid search embeddings learn MCP KB server docs authoring"}, {"t": "FinOps & Billing", "u": "finops.html", "d": "Understand your GCP spend: billing export, slash commands, budgets, and Waste Advisor tips.", "k": "finops billing bigquery billing export costs spend budget waste advisor /ops billing"}, {"t": "Security", "u": "security.html", "d": "The safety model: human-in-the-loop, HMAC-signed approvals, secrets hygiene, and read-only SQL rules.", "k": "security HITL HMAC approval secrets secret manager PII redaction read-only SQL guardrails"}, {"t": "Troubleshooting", "u": "troubleshooting.html", "d": "Common problems and their fixes — only grounded ones, based on the code and configuration.", "k": "troubleshooting problems errors fix debug common issues"}, {"t": "FAQ", "u": "faq.html", "d": "Frequently asked questions about ai-agent-gcp.", "k": "faq questions answers cost free self hosted"}, {"t": "Glossary", "u": "glossary.html", "d": "Plain-language definitions of every GCP and project term used in these docs.", "k": "glossary terms definitions GCP cloud run cloud sql bigquery secret manager pubsub"}];</script>
+<script src="assets/app.js"></script>
+</body>
+</html>

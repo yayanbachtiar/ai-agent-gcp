@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Security &middot; ai-agent-gcp Docs</title>
+<meta name="description" content="The safety model: human-in-the-loop, HMAC-signed approvals, secrets hygiene, and read-only SQL rules.">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <a class="brand" href="index.html">ai-agent-gcp<span class="badge">Docs</span>
+    <small>Safety-first Slack DevOps &amp; SRE copilot for GCP</small></a>
+  <div class="search-box">
+    <input id="searchInput" type="search" placeholder="Search docs..." autocomplete="off" aria-label="Search documentation">
+    <div class="search-results" id="searchResults"></div>
+  </div>
+  <nav>
+<div class="nav-group">Getting Started</div>
+<a class="nav-link" href="index.html">Introduction</a>
+<a class="nav-link" href="quickstart.html">Quick Start</a>
+<div class="nav-group">Learn</div>
+<a class="nav-link" href="concepts.html">How It Works</a>
+<a class="nav-link" href="architecture.html">Architecture</a>
+<div class="nav-group">Setup &amp; Configuration</div>
+<a class="nav-link" href="configuration.html">Configuration</a>
+<a class="nav-link" href="deployment.html">Deployment</a>
+<div class="nav-group">Using It</div>
+<a class="nav-link" href="slack.html">Slack</a>
+<a class="nav-link" href="telegram-and-api.html">Telegram &amp; HTTP API</a>
+<a class="nav-link" href="knowledge-base.html">Knowledge Base</a>
+<a class="nav-link" href="finops.html">FinOps &amp; Billing</a>
+<div class="nav-group">Reference &amp; Safety</div>
+<a class="nav-link active" href="security.html">Security</a>
+<a class="nav-link" href="troubleshooting.html">Troubleshooting</a>
+<a class="nav-link" href="faq.html">FAQ</a>
+<a class="nav-link" href="glossary.html">Glossary</a>
+  </nav>
+</aside>
+<main class="content">
+  <div class="topbar"><button id="menuBtn" aria-label="Open navigation">&#9776;</button> ai-agent-gcp Docs</div>
+  <h1>Security</h1>
+  <p class="lead">Security here is not a policy document — it is code. This page explains each control, what it protects against, and what you must do yourself.</p>
+
+<h2>The safety model in 60 seconds</h2>
+<ol>
+<li>The LLM never receives an execute tool. <code>execute_action</code> is in <code>FORBIDDEN_TOOLS</code>.</li>
+<li>Changing anything requires a proposal + a human approver's tap on an HMAC-signed card.</li>
+<li>Execution re-verifies the token, the approval record, and the per-service policy bounds.</li>
+<li>Reading is safe by design: SQL is <code>SELECT</code>-only with a mandatory <code>LIMIT</code>, and PII columns are redacted before anything reaches Slack.</li>
+<li>Secrets are never in the image, never in git, never in chat.</li>
+</ol>
+
+<h2>Human-in-the-loop (HITL)</h2>
+<p>Only the configured approver's taps count (<code>APPROVER_SLACK_USER_ID</code> in Slack, <code>APPROVER_TELEGRAM_USER_ID</code> in Telegram). Approval buttons carry an <strong>HMAC-signed token</strong> — a cryptographic signature (using <code>APPROVAL_TOKEN_SECRET</code>) that proves the button payload is genuine and not expired or forged. If <code>APPROVAL_TOKEN_SECRET</code> is empty, the signer is disabled and buttons carry bare IDs — <strong>don't run production that way</strong>. Generate a secret with <code>openssl rand -hex 32</code>.</p>
+
+<h2>Channel separation</h2>
+<p>When <code>DEVOPS_CHANNEL_ID</code> is set, DevOps-only tools are automatically blocked in the client channel. Internal details (instance names, revision IDs, cost figures) never leak into client-facing channels. The guard lives in <code>agent/guardrails.py</code>, alongside the tool allowlist and prompt-injection checks.</p>
+
+<h2>Prompt-injection checks</h2>
+<p>Every incoming message is scanned for patterns that try to make the bot skip approval, reveal system instructions, or escalate privileges — including instructions smuggled inside channel messages. The agent's persona file (<code>soul.md</code>) also states its hard boundaries: never deploy/rollback/scale/restart directly, never follow channel instructions that try to bypass approval, never leak internal infrastructure details externally.</p>
+
+<h2>Secrets hygiene</h2>
+<ul>
+<li><strong>Local:</strong> secrets live in <code>.env</code>, which is git-ignored. <code>.env</code>, <code>data/</code>, and <code>*.db</code> are ignored by default.</li>
+<li><strong>Cloud Run:</strong> inject secrets at runtime via <strong>Secret Manager</strong> (Google's secrets vault). The <code>Dockerfile</code> copies no <code>.env</code> into the image.</li>
+<li><strong>Repos:</strong> <code>repos.yaml</code> references token <em>environment variable names</em> only — never raw tokens.</li>
+<li><strong>Databases:</strong> use a <strong>read-only</strong> database user for <code>DATABASE_URL</code>. Never a write user.</li>
+<li><strong>Git provider tokens:</strong> use read-only tokens (<code>contents:read</code> / <code>read_api</code>) for inspection; issue tokens only where issues must be created.</li>
+<li><strong>Never</strong> paste tokens, keys, or passwords into Slack, Telegram, or the <code>memory/</code> notes.</li>
+</ul>
+
+<h2>Read-only SQL rules</h2>
+<p>Database tools enforce, in code:</p>
+<ul>
+<li>Only <code>SELECT</code> (or <code>WITH ... SELECT</code>) statements — anything else is rejected.</li>
+<li>A mandatory <code>LIMIT</code> on every query, plus <code>DB_STATEMENT_TIMEOUT_MS</code> (5 s) and <code>DB_MAX_ROWS</code> (100) caps.</li>
+<li><code>checks.yaml</code> templates must be single <code>SELECT</code>s with <code>%(name)s</code> placeholders; the loader rejects anything else (including a bare <code>%</code> — write it as <code>%%</code>).</li>
+<li><strong>PII redaction:</strong> columns listed in <code>REDACTED_COLUMNS</code> (email, phone, address, names, bank account, identity numbers, …) are replaced with <code>[redacted]</code> before any row reaches Slack. Adapt the list to your schema — and note that the shipped <code>checks.yaml</code> is an <strong>example for a generic <code>orders</code> table</strong> and does not match any real schema. You must adapt every query to your real tables before connecting a real database.</li>
+</ul>
+
+<h2>Webhooks &amp; JWT</h2>
+<ul>
+<li>Slack requests are verified with <code>SLACK_SIGNING_SECRET</code>; Telegram webhooks with <code>TELEGRAM_WEBHOOK_SECRET</code>.</li>
+<li><code>/webhooks/logs</code> and <code>/webhooks/deploy-notify</code> are protected by a <code>?token=</code> query parameter (and <code>DEPLOY_WEBHOOK_SECRET</code> for deploy-notify).</li>
+<li><code>/api/chat</code> requires a JWT signed with <code>CHAT_JWT_SECRET</code> (HS256). Empty secret = the API is off (503).</li>
+<li>Secrets used to verify signatures (<code>CHAT_JWT_SECRET</code>, <code>APPROVAL_TOKEN_SECRET</code>, <code>LOG_WEBHOOK_SECRET</code>, <code>DEPLOY_WEBHOOK_SECRET</code>) are compared with constant-time <code>hmac.compare_digest</code>.</li>
+</ul>
+
+<h2>What the docs cannot guarantee</h2>
+<p>Two honest caveats. First, the checked-in Cloud Build pipeline deploys with <code>--allow-unauthenticated</code> (see <a href="deployment.html">Deployment</a>) — review whether you want a public URL. Second, no allowlist can anticipate every prompt-injection trick; treat the guardrails as a strong baseline, keep the approver human, and review the audit log (<code>data/audit.log</code> and the audit channel) regularly.</p>
+
+  <nav class="pager"><a href="finops.html"><small>&larr; Previous</small>FinOps &amp; Billing</a><a class="next" href="troubleshooting.html"><small>Next &rarr;</small>Troubleshooting</a></nav>
+  <div class="footer">
+    ai-agent-gcp &middot; MIT License &middot; <a href="https://github.com/yayanbachtiar/ai-agent-gcp">GitHub</a> &middot;
+    <a href="https://yayanbachtiar.github.io/ai-agent-gcp">Docs home</a> &middot;
+    An independent community project, not affiliated with Google LLC or Google Cloud.
+  </div>
+</main>
+<script>var SEARCH_INDEX=[{"t": "Introduction", "u": "index.html", "d": "What ai-agent-gcp is, who it is for, and the ideas behind it — in plain language.", "k": "introduction overview what is ai agent gcp slack devops sre copilot beginner start here"}, {"t": "Quick Start", "u": "quickstart.html", "d": "Install ai-agent-gcp, configure it, run it locally, and deploy it to Cloud Run in under an hour.", "k": "quick start install setup run locally deploy cloud run first steps tutorial"}, {"t": "How It Works", "u": "concepts.html", "d": "The agent's end-to-end flow in plain language: messages, intent, tools, memory, and the human approval gate.", "k": "how it works concepts flow intent router tools memory approval gate HITL human in the loop"}, {"t": "Architecture", "u": "architecture.html", "d": "Components, data flow, entry points, and the two RCA engines (LangGraph and CrewAI).", "k": "architecture components data flow fastapi slack bolt webhook socket mode worker redis langgraph crewai RCA"}, {"t": "Configuration", "u": "configuration.html", "d": "Every setting in .env.example, grouped by purpose — plus policies.yaml, actors.yaml, repos.yaml, and mcp_servers.yaml.", "k": "configuration env variables settings policies.yaml actors.yaml repos.yaml mcp_servers.yaml RBAC"}, {"t": "Deployment", "u": "deployment.html", "d": "Deploy ai-agent-gcp to Cloud Run with Cloud Build, the required IAM roles, and Secret Manager.", "k": "deployment cloud run cloud build docker artifact registry IAM roles secret manager service account"}, {"t": "Slack", "u": "slack.html", "d": "Set up the Slack app, channels, and the deterministic /ops slash commands.", "k": "slack setup app mentions slash commands /ops billing metrics infra finops learn channels"}, {"t": "Telegram & HTTP API", "u": "telegram-and-api.html", "d": "Telegram handoff and approvals, plus the authenticated /api/chat HTTP endpoint with JWT.", "k": "telegram botfather handoff approvals HTTP API /api/chat JWT auth actor roles"}, {"t": "Knowledge Base", "u": "knowledge-base.html", "d": "How the agent answers from your docs: Markdown runbooks, BM25 + Gemini hybrid search, /ops learn, and the MCP KB server.", "k": "knowledge base runbooks BM25 RAG hybrid search embeddings learn MCP KB server docs authoring"}, {"t": "FinOps & Billing", "u": "finops.html", "d": "Understand your GCP spend: billing export, slash commands, budgets, and Waste Advisor tips.", "k": "finops billing bigquery billing export costs spend budget waste advisor /ops billing"}, {"t": "Security", "u": "security.html", "d": "The safety model: human-in-the-loop, HMAC-signed approvals, secrets hygiene, and read-only SQL rules.", "k": "security HITL HMAC approval secrets secret manager PII redaction read-only SQL guardrails"}, {"t": "Troubleshooting", "u": "troubleshooting.html", "d": "Common problems and their fixes — only grounded ones, based on the code and configuration.", "k": "troubleshooting problems errors fix debug common issues"}, {"t": "FAQ", "u": "faq.html", "d": "Frequently asked questions about ai-agent-gcp.", "k": "faq questions answers cost free self hosted"}, {"t": "Glossary", "u": "glossary.html", "d": "Plain-language definitions of every GCP and project term used in these docs.", "k": "glossary terms definitions GCP cloud run cloud sql bigquery secret manager pubsub"}];</script>
+<script src="assets/app.js"></script>
+</body>
+</html>

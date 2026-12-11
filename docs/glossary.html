@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Glossary &middot; ai-agent-gcp Docs</title>
+<meta name="description" content="Plain-language definitions of every GCP and project term used in these docs.">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <a class="brand" href="index.html">ai-agent-gcp<span class="badge">Docs</span>
+    <small>Safety-first Slack DevOps &amp; SRE copilot for GCP</small></a>
+  <div class="search-box">
+    <input id="searchInput" type="search" placeholder="Search docs..." autocomplete="off" aria-label="Search documentation">
+    <div class="search-results" id="searchResults"></div>
+  </div>
+  <nav>
+<div class="nav-group">Getting Started</div>
+<a class="nav-link" href="index.html">Introduction</a>
+<a class="nav-link" href="quickstart.html">Quick Start</a>
+<div class="nav-group">Learn</div>
+<a class="nav-link" href="concepts.html">How It Works</a>
+<a class="nav-link" href="architecture.html">Architecture</a>
+<div class="nav-group">Setup &amp; Configuration</div>
+<a class="nav-link" href="configuration.html">Configuration</a>
+<a class="nav-link" href="deployment.html">Deployment</a>
+<div class="nav-group">Using It</div>
+<a class="nav-link" href="slack.html">Slack</a>
+<a class="nav-link" href="telegram-and-api.html">Telegram &amp; HTTP API</a>
+<a class="nav-link" href="knowledge-base.html">Knowledge Base</a>
+<a class="nav-link" href="finops.html">FinOps &amp; Billing</a>
+<div class="nav-group">Reference &amp; Safety</div>
+<a class="nav-link" href="security.html">Security</a>
+<a class="nav-link" href="troubleshooting.html">Troubleshooting</a>
+<a class="nav-link" href="faq.html">FAQ</a>
+<a class="nav-link active" href="glossary.html">Glossary</a>
+  </nav>
+</aside>
+<main class="content">
+  <div class="topbar"><button id="menuBtn" aria-label="Open navigation">&#9776;</button> ai-agent-gcp Docs</div>
+  <h1>Glossary</h1>
+  <p class="lead">Every term in these docs, explained as if to a smart colleague who just hasn't met GCP yet.</p>
+
+<h2>Google Cloud (GCP) terms</h2>
+<table>
+<thead><tr><th>Term</th><th>Plain-language meaning</th></tr></thead>
+<tbody>
+<tr><td><strong>GCP / Google Cloud Platform</strong></td><td>Google's service for running software on their computers: hosting, databases, monitoring, billing, all as pay-as-you-go services.</td></tr>
+<tr><td><strong>Cloud Run</strong></td><td>Run a container (a packaged app) on the internet without managing servers. You give Google an image; it runs it, scales it up when busy, and scales it to zero when idle.</td></tr>
+<tr><td><strong>Cloud SQL</strong></td><td>Managed MySQL/PostgreSQL database — Google runs the database server, backups, and patching for you.</td></tr>
+<tr><td><strong>Cloud Build</strong></td><td>Google's build service: runs the steps in <code>cloudbuild.yaml</code> (build image, run tests, push, deploy).</td></tr>
+<tr><td><strong>Cloud Monitoring</strong></td><td>Collects metrics (latency, errors, CPU) from your services and lets you query and alert on them.</td></tr>
+<tr><td><strong>Cloud Logging</strong></td><td>Collects and stores log lines from your services, searchable by query.</td></tr>
+<tr><td><strong>Artifact Registry</strong></td><td>Storage for container images (and other build artifacts).</td></tr>
+<tr><td><strong>BigQuery</strong></td><td>Google's data warehouse for analytical queries over large tables — here, used to query your billing export.</td></tr>
+<tr><td><strong>Billing export</strong></td><td>A daily feed of your detailed GCP costs into a BigQuery table.</td></tr>
+<tr><td><strong>Secret Manager</strong></td><td>Google's vault for secrets (API keys, tokens). Services read secrets from it at runtime instead of baking them into images.</td></tr>
+<tr><td><strong>Firestore</strong></td><td>Google's NoSQL document database — used here as durable storage for approvals, audit events, and learned KB entries.</td></tr>
+<tr><td><strong>Compute Engine (VM)</strong></td><td>A virtual server you rent by the minute. Here, it hosts Redis and the CrewAI worker.</td></tr>
+<tr><td><strong>Pub/Sub</strong></td><td>Google's message queue: publishers send messages to a topic, subscribers receive them. Used for log/alert delivery.</td></tr>
+<tr><td><strong>VPC</strong></td><td>Virtual Private Cloud — your private network inside GCP. The Cloud Run service reaches Redis over the VPC, not the public internet.</td></tr>
+<tr><td><strong>IAM / service account</strong></td><td>Identity and Access Management. A <em>service account</em> is an identity for software (not a person); <em>roles</em> say what it may do.</td></tr>
+<tr><td><strong>Region</strong></td><td>A geographic location of GCP data centers, e.g. <code>asia-southeast2</code> (Jakarta), <code>asia-southeast1</code> (Singapore).</td></tr>
+<tr><td><strong>Redis</strong></td><td>An in-memory store used here as a message broker (job queue), dedup store, and session/approval store.</td></tr>
+<tr><td><strong>RQ</strong></td><td>Redis Queue — a Python library that runs background jobs from a Redis queue.</td></tr>
+<tr><td><strong>Docker / container</strong></td><td>A container packages an app with everything it needs to run; an <em>image</em> is the frozen package, a <em>container</em> is a running instance of it.</td></tr>
+<tr><td><strong>Gemini</strong></td><td>Google's family of AI language models. The agent uses it to understand messages and write summaries.</td></tr>
+</tbody>
+</table>
+
+<h2>Project terms</h2>
+<table>
+<thead><tr><th>Term</th><th>Plain-language meaning</th></tr></thead>
+<tbody>
+<tr><td><strong>Approver</strong></td><td>The one designated human whose Approve/Deny taps count. Nobody else's taps do anything.</td></tr>
+<tr><td><strong>HITL (human-in-the-loop)</strong></td><td>A design where a human stays in the decision loop — the AI proposes, the human decides.</td></tr>
+<tr><td><strong>HMAC</strong></td><td>A way to sign data with a secret key so the receiver can verify it wasn't tampered with. Used to sign approval buttons.</td></tr>
+<tr><td><strong>JWT</strong></td><td>JSON Web Token — a signed, compact token that proves who you are to an API.</td></tr>
+<tr><td><strong>RBAC</strong></td><td>Role-based access control — what you may do depends on your role (<code>customer</code>, <code>outlet</code>, <code>admin_ho</code>, <code>admin_devops</code>).</td></tr>
+<tr><td><strong>RCA (root-cause analysis)</strong></td><td>An investigation that finds <em>why</em> something broke, not just <em>that</em> it broke.</td></tr>
+<tr><td><strong>Golden Signals</strong></td><td>The four key health metrics: latency, traffic, errors, saturation.</td></tr>
+<tr><td><strong>Runbook</strong></td><td>A written, step-by-step procedure for handling a known problem ("if X happens, do Y").</td></tr>
+<tr><td><strong>BM25</strong></td><td>A classic keyword-search ranking algorithm — fast, exact, no AI needed.</td></tr>
+<tr><td><strong>Embeddings / RAG</strong></td><td><em>Embeddings</em> turn text into numbers capturing meaning; <em>RAG</em> (retrieval-augmented generation) means the AI answers using retrieved documents instead of only its training data.</td></tr>
+<tr><td><strong>MCP</strong></td><td>Model Context Protocol — a standard for AI tools to call functions (e.g. editing the knowledge base from an IDE).</td></tr>
+<tr><td><strong>Socket Mode</strong></td><td>Slack connection style where the bot opens one long-lived outbound connection and listens — no public URL needed.</td></tr>
+<tr><td><strong>Webhook</strong></td><td>An HTTP call one system makes to another when something happens (e.g. Slack sending a message event to your server).</td></tr>
+<tr><td><strong>FinOps</strong></td><td>Cloud financial operations — understanding and controlling cloud spend.</td></tr>
+<tr><td><strong>Second brain</strong></td><td>The agent's running notes (decisions, people, incidents) it recalls across conversations.</td></tr>
+<tr><td><strong>Digest</strong></td><td>The optional daily morning summary posted to the client channel.</td></tr>
+<tr><td><strong>DSN</strong></td><td>Data Source Name — a connection string for a database (<code>mysql://user:pass@host:3306/db</code>).</td></tr>
+<tr><td><strong>PII</strong></td><td>Personally identifiable information — names, emails, phone numbers, account numbers. Redacted before reaching Slack.</td></tr>
+</tbody>
+</table>
+
+  <nav class="pager"><a href="faq.html"><small>&larr; Previous</small>FAQ</a></nav>
+  <div class="footer">
+    ai-agent-gcp &middot; MIT License &middot; <a href="https://github.com/yayanbachtiar/ai-agent-gcp">GitHub</a> &middot;
+    <a href="https://yayanbachtiar.github.io/ai-agent-gcp">Docs home</a> &middot;
+    An independent community project, not affiliated with Google LLC or Google Cloud.
+  </div>
+</main>
+<script>var SEARCH_INDEX=[{"t": "Introduction", "u": "index.html", "d": "What ai-agent-gcp is, who it is for, and the ideas behind it — in plain language.", "k": "introduction overview what is ai agent gcp slack devops sre copilot beginner start here"}, {"t": "Quick Start", "u": "quickstart.html", "d": "Install ai-agent-gcp, configure it, run it locally, and deploy it to Cloud Run in under an hour.", "k": "quick start install setup run locally deploy cloud run first steps tutorial"}, {"t": "How It Works", "u": "concepts.html", "d": "The agent's end-to-end flow in plain language: messages, intent, tools, memory, and the human approval gate.", "k": "how it works concepts flow intent router tools memory approval gate HITL human in the loop"}, {"t": "Architecture", "u": "architecture.html", "d": "Components, data flow, entry points, and the two RCA engines (LangGraph and CrewAI).", "k": "architecture components data flow fastapi slack bolt webhook socket mode worker redis langgraph crewai RCA"}, {"t": "Configuration", "u": "configuration.html", "d": "Every setting in .env.example, grouped by purpose — plus policies.yaml, actors.yaml, repos.yaml, and mcp_servers.yaml.", "k": "configuration env variables settings policies.yaml actors.yaml repos.yaml mcp_servers.yaml RBAC"}, {"t": "Deployment", "u": "deployment.html", "d": "Deploy ai-agent-gcp to Cloud Run with Cloud Build, the required IAM roles, and Secret Manager.", "k": "deployment cloud run cloud build docker artifact registry IAM roles secret manager service account"}, {"t": "Slack", "u": "slack.html", "d": "Set up the Slack app, channels, and the deterministic /ops slash commands.", "k": "slack setup app mentions slash commands /ops billing metrics infra finops learn channels"}, {"t": "Telegram & HTTP API", "u": "telegram-and-api.html", "d": "Telegram handoff and approvals, plus the authenticated /api/chat HTTP endpoint with JWT.", "k": "telegram botfather handoff approvals HTTP API /api/chat JWT auth actor roles"}, {"t": "Knowledge Base", "u": "knowledge-base.html", "d": "How the agent answers from your docs: Markdown runbooks, BM25 + Gemini hybrid search, /ops learn, and the MCP KB server.", "k": "knowledge base runbooks BM25 RAG hybrid search embeddings learn MCP KB server docs authoring"}, {"t": "FinOps & Billing", "u": "finops.html", "d": "Understand your GCP spend: billing export, slash commands, budgets, and Waste Advisor tips.", "k": "finops billing bigquery billing export costs spend budget waste advisor /ops billing"}, {"t": "Security", "u": "security.html", "d": "The safety model: human-in-the-loop, HMAC-signed approvals, secrets hygiene, and read-only SQL rules.", "k": "security HITL HMAC approval secrets secret manager PII redaction read-only SQL guardrails"}, {"t": "Troubleshooting", "u": "troubleshooting.html", "d": "Common problems and their fixes — only grounded ones, based on the code and configuration.", "k": "troubleshooting problems errors fix debug common issues"}, {"t": "FAQ", "u": "faq.html", "d": "Frequently asked questions about ai-agent-gcp.", "k": "faq questions answers cost free self hosted"}, {"t": "Glossary", "u": "glossary.html", "d": "Plain-language definitions of every GCP and project term used in these docs.", "k": "glossary terms definitions GCP cloud run cloud sql bigquery secret manager pubsub"}];</script>
+<script src="assets/app.js"></script>
+</body>
+</html>

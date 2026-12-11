@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FAQ &middot; ai-agent-gcp Docs</title>
+<meta name="description" content="Frequently asked questions about ai-agent-gcp.">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <a class="brand" href="index.html">ai-agent-gcp<span class="badge">Docs</span>
+    <small>Safety-first Slack DevOps &amp; SRE copilot for GCP</small></a>
+  <div class="search-box">
+    <input id="searchInput" type="search" placeholder="Search docs..." autocomplete="off" aria-label="Search documentation">
+    <div class="search-results" id="searchResults"></div>
+  </div>
+  <nav>
+<div class="nav-group">Getting Started</div>
+<a class="nav-link" href="index.html">Introduction</a>
+<a class="nav-link" href="quickstart.html">Quick Start</a>
+<div class="nav-group">Learn</div>
+<a class="nav-link" href="concepts.html">How It Works</a>
+<a class="nav-link" href="architecture.html">Architecture</a>
+<div class="nav-group">Setup &amp; Configuration</div>
+<a class="nav-link" href="configuration.html">Configuration</a>
+<a class="nav-link" href="deployment.html">Deployment</a>
+<div class="nav-group">Using It</div>
+<a class="nav-link" href="slack.html">Slack</a>
+<a class="nav-link" href="telegram-and-api.html">Telegram &amp; HTTP API</a>
+<a class="nav-link" href="knowledge-base.html">Knowledge Base</a>
+<a class="nav-link" href="finops.html">FinOps &amp; Billing</a>
+<div class="nav-group">Reference &amp; Safety</div>
+<a class="nav-link" href="security.html">Security</a>
+<a class="nav-link" href="troubleshooting.html">Troubleshooting</a>
+<a class="nav-link active" href="faq.html">FAQ</a>
+<a class="nav-link" href="glossary.html">Glossary</a>
+  </nav>
+</aside>
+<main class="content">
+  <div class="topbar"><button id="menuBtn" aria-label="Open navigation">&#9776;</button> ai-agent-gcp Docs</div>
+  <h1>FAQ</h1>
+  <p class="lead">Short answers to the questions new users actually ask.</p>
+
+<h2>Is it free?</h2>
+<p>The software is free (MIT license). Running it is not entirely free: you pay Google for Cloud Run, Gemini API usage, and any BigQuery/Firestore usage — but the local setup costs nothing, and Gemini has a free tier in AI Studio for trying it out. The agent's own AI spend is capped by <code>AI_DAILY_BUDGET_USD</code> (default $5/day).</p>
+
+<h2>Do I need to be a GCP expert?</h2>
+<p>No. You need a GCP project and the ability to create a Cloud Run service (the pipeline does it for you). This documentation explains each GCP concept where it appears. You do need to be comfortable editing a <code>.env</code> file and running commands in a terminal.</p>
+
+<h2>Can the AI break my production systems?</h2>
+<p>By design, no — the model has no execute tool, and every change needs a human approver. But "by design" is not "impossible": keep the approver human, review <code>policies.yaml</code> bounds, use a read-only database user, and don't deploy with secrets in the image. See <a href="security.html">Security</a>.</p>
+
+<h2>Which language model does it use?</h2>
+<p>Gemini (<code>gemini-2.5-flash</code> by default, set <code>GEMINI_MODEL</code> to change it), plus <code>gemini-embedding-001</code> for search. CrewAI defaults to <code>gemini/&lt;GEMINI_MODEL&gt;</code> unless <code>CREW_LLM_MODEL</code> overrides it.</p>
+
+<h2>Does it work without Slack?</h2>
+<p>Yes, partially: Telegram and the HTTP <code>/api/chat</code> endpoint work without Slack. But Slack is the primary interface — approvals, slash commands, and the digest are built around it.</p>
+
+<h2>Where does my data go?</h2>
+<p>Messages go to Slack/Telegram, prompts go to Gemini, metrics come from your GCP project. Nothing is sent anywhere else by default. Optional LangSmith tracing (<code>LANGSMITH_TRACING</code>) sends traces to LangSmith only if you enable it. CrewAI telemetry is disabled in the Docker images (<code>CREWAI_DISABLE_TELEMETRY=true</code>).</p>
+
+<h2>Can I use it for a non-GCP stack?</h2>
+<p>Parts of it, yes: the Slack support flow (runbooks, order lookups, approvals, Telegram handoff) is cloud-agnostic. But the DevOps tools (Cloud Run metrics, Cloud SQL health, Cloud Build status, BigQuery billing) are GCP-specific. The project is built for GCP workloads.</p>
+
+<h2>How do I add a new runbook?</h2>
+<p>Write a Markdown file under <code>knowledge/</code> with <code>##</code> headings, then run <code>python -m agent.ingest</code>. Or use the MCP KB server (<code>upsert_kb_section</code>) from your editor. Details in <a href="knowledge-base.html">Knowledge Base</a>.</p>
+
+<h2>How do I evaluate changes before deploying?</h2>
+<p>The repo ships a golden-incident replay harness: <code>evals/replay.py</code> runs the agent against the incidents in <code>evals/data/golden_incidents.yaml</code> (e.g. a QRIS payment timeout, a blocked employee clock-in) and checks severity, root-cause keywords, and whether it asks a clarifying question. Run it before deploying prompt or tool changes, plus the full test suite (<code>pytest -q</code>).</p>
+
+<h2>Who maintains this?</h2>
+<p>An independent community open-source project (MIT), not affiliated with Google. Issues and contributions go to the GitHub repo: <a href="https://github.com/yayanbachtiar/ai-agent-gcp">yayanbachtiar/ai-agent-gcp</a>.</p>
+
+  <nav class="pager"><a href="troubleshooting.html"><small>&larr; Previous</small>Troubleshooting</a><a class="next" href="glossary.html"><small>Next &rarr;</small>Glossary</a></nav>
+  <div class="footer">
+    ai-agent-gcp &middot; MIT License &middot; <a href="https://github.com/yayanbachtiar/ai-agent-gcp">GitHub</a> &middot;
+    <a href="https://yayanbachtiar.github.io/ai-agent-gcp">Docs home</a> &middot;
+    An independent community project, not affiliated with Google LLC or Google Cloud.
+  </div>
+</main>
+<script>var SEARCH_INDEX=[{"t": "Introduction", "u": "index.html", "d": "What ai-agent-gcp is, who it is for, and the ideas behind it — in plain language.", "k": "introduction overview what is ai agent gcp slack devops sre copilot beginner start here"}, {"t": "Quick Start", "u": "quickstart.html", "d": "Install ai-agent-gcp, configure it, run it locally, and deploy it to Cloud Run in under an hour.", "k": "quick start install setup run locally deploy cloud run first steps tutorial"}, {"t": "How It Works", "u": "concepts.html", "d": "The agent's end-to-end flow in plain language: messages, intent, tools, memory, and the human approval gate.", "k": "how it works concepts flow intent router tools memory approval gate HITL human in the loop"}, {"t": "Architecture", "u": "architecture.html", "d": "Components, data flow, entry points, and the two RCA engines (LangGraph and CrewAI).", "k": "architecture components data flow fastapi slack bolt webhook socket mode worker redis langgraph crewai RCA"}, {"t": "Configuration", "u": "configuration.html", "d": "Every setting in .env.example, grouped by purpose — plus policies.yaml, actors.yaml, repos.yaml, and mcp_servers.yaml.", "k": "configuration env variables settings policies.yaml actors.yaml repos.yaml mcp_servers.yaml RBAC"}, {"t": "Deployment", "u": "deployment.html", "d": "Deploy ai-agent-gcp to Cloud Run with Cloud Build, the required IAM roles, and Secret Manager.", "k": "deployment cloud run cloud build docker artifact registry IAM roles secret manager service account"}, {"t": "Slack", "u": "slack.html", "d": "Set up the Slack app, channels, and the deterministic /ops slash commands.", "k": "slack setup app mentions slash commands /ops billing metrics infra finops learn channels"}, {"t": "Telegram & HTTP API", "u": "telegram-and-api.html", "d": "Telegram handoff and approvals, plus the authenticated /api/chat HTTP endpoint with JWT.", "k": "telegram botfather handoff approvals HTTP API /api/chat JWT auth actor roles"}, {"t": "Knowledge Base", "u": "knowledge-base.html", "d": "How the agent answers from your docs: Markdown runbooks, BM25 + Gemini hybrid search, /ops learn, and the MCP KB server.", "k": "knowledge base runbooks BM25 RAG hybrid search embeddings learn MCP KB server docs authoring"}, {"t": "FinOps & Billing", "u": "finops.html", "d": "Understand your GCP spend: billing export, slash commands, budgets, and Waste Advisor tips.", "k": "finops billing bigquery billing export costs spend budget waste advisor /ops billing"}, {"t": "Security", "u": "security.html", "d": "The safety model: human-in-the-loop, HMAC-signed approvals, secrets hygiene, and read-only SQL rules.", "k": "security HITL HMAC approval secrets secret manager PII redaction read-only SQL guardrails"}, {"t": "Troubleshooting", "u": "troubleshooting.html", "d": "Common problems and their fixes — only grounded ones, based on the code and configuration.", "k": "troubleshooting problems errors fix debug common issues"}, {"t": "FAQ", "u": "faq.html", "d": "Frequently asked questions about ai-agent-gcp.", "k": "faq questions answers cost free self hosted"}, {"t": "Glossary", "u": "glossary.html", "d": "Plain-language definitions of every GCP and project term used in these docs.", "k": "glossary terms definitions GCP cloud run cloud sql bigquery secret manager pubsub"}];</script>
+<script src="assets/app.js"></script>
+</body>
+</html>

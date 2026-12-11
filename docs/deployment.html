@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Deployment &middot; ai-agent-gcp Docs</title>
+<meta name="description" content="Deploy ai-agent-gcp to Cloud Run with Cloud Build, the required IAM roles, and Secret Manager.">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <a class="brand" href="index.html">ai-agent-gcp<span class="badge">Docs</span>
+    <small>Safety-first Slack DevOps &amp; SRE copilot for GCP</small></a>
+  <div class="search-box">
+    <input id="searchInput" type="search" placeholder="Search docs..." autocomplete="off" aria-label="Search documentation">
+    <div class="search-results" id="searchResults"></div>
+  </div>
+  <nav>
+<div class="nav-group">Getting Started</div>
+<a class="nav-link" href="index.html">Introduction</a>
+<a class="nav-link" href="quickstart.html">Quick Start</a>
+<div class="nav-group">Learn</div>
+<a class="nav-link" href="concepts.html">How It Works</a>
+<a class="nav-link" href="architecture.html">Architecture</a>
+<div class="nav-group">Setup &amp; Configuration</div>
+<a class="nav-link" href="configuration.html">Configuration</a>
+<a class="nav-link active" href="deployment.html">Deployment</a>
+<div class="nav-group">Using It</div>
+<a class="nav-link" href="slack.html">Slack</a>
+<a class="nav-link" href="telegram-and-api.html">Telegram &amp; HTTP API</a>
+<a class="nav-link" href="knowledge-base.html">Knowledge Base</a>
+<a class="nav-link" href="finops.html">FinOps &amp; Billing</a>
+<div class="nav-group">Reference &amp; Safety</div>
+<a class="nav-link" href="security.html">Security</a>
+<a class="nav-link" href="troubleshooting.html">Troubleshooting</a>
+<a class="nav-link" href="faq.html">FAQ</a>
+<a class="nav-link" href="glossary.html">Glossary</a>
+  </nav>
+</aside>
+<main class="content">
+  <div class="topbar"><button id="menuBtn" aria-label="Open navigation">&#9776;</button> ai-agent-gcp Docs</div>
+  <h1>Deployment</h1>
+  <p class="lead">The project ships with a ready-made pipeline: Cloud Build builds the image, runs the tests inside it, pushes it to Artifact Registry, and deploys it to Cloud Run. This page walks through it, and the security choices around it.</p>
+
+<h2>What "deploy" means here</h2>
+<p><strong>Cloud Run</strong> is Google's service for running a container (a packaged application) on the internet without managing servers: you give it a container image, it runs it, and it scales to zero when idle. <strong>Cloud Build</strong> is Google's build service: it runs the steps in <code>cloudbuild.yaml</code> for you. <strong>Artifact Registry</strong> is where the built container image is stored. The pipeline connects the three: build &rarr; test &rarr; store &rarr; run.</p>
+
+<h2>The pipeline (cloudbuild.yaml)</h2>
+<p>The checked-in pipeline deploys a service named <code>devops-ai-agent</code> in region <code>asia-southeast2</code> (Jakarta), from the Artifact Registry repo <code>cloud-run-source-deploy</code>, with the tag <code>latest</code>:</p>
+<ol>
+<li><strong>Build</strong> — Docker builds the image from <code>Dockerfile</code> (Python 3.12-slim, non-root user <code>app</code>, knowledge-base index baked in at build time).</li>
+<li><strong>Test</strong> — the image itself runs <code>python -m pytest -q</code>. If tests fail, the deploy stops here.</li>
+<li><strong>Push</strong> — the image is pushed to <code>asia-southeast2-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/devops-ai-agent:latest</code>.</li>
+<li><strong>Deploy</strong> — <code>gcloud run deploy</code> with <code>--min-instances=0 --max-instances=2</code>, the service account <code>devops-agent-sa@$PROJECT_ID.iam.gserviceaccount.com</code>, and env vars <code>APP_MODE=webhook</code>, <code>GCP_PROJECT_ID</code>, <code>GCP_REGION</code>.</li>
+</ol>
+<pre><code>gcloud builds submit --config cloudbuild.yaml .</code></pre>
+<p>Run that from the repo root. Change the <code>substitutions</code> at the top of <code>cloudbuild.yaml</code> (<code>_SERVICE_NAME</code>, <code>_REGION</code>, <code>_REPO</code>, <code>_SERVICE_ACCOUNT</code>) to match your project.</p>
+
+<h2>Required IAM roles (least privilege)</h2>
+<p>Grant these roles to the Cloud Run service account (<code>devops-agent-sa@&lt;project&gt;.iam.gserviceaccount.com</code>). "Least privilege" means: give it only what it needs to read metrics and propose actions — nothing more.</p>
+<table>
+<thead><tr><th>Role</th><th>Why the agent needs it</th></tr></thead>
+<tbody>
+<tr><td><code>roles/monitoring.viewer</code></td><td>Read Cloud Monitoring metrics (latency, 5xx, CPU/memory).</td></tr>
+<tr><td><code>roles/logging.viewer</code></td><td>Read Cloud Logging for RCA queries.</td></tr>
+<tr><td><code>roles/run.developer</code></td><td>Inspect Cloud Run revisions; perform rollback, scale, and restart <em>after approval</em>.</td></tr>
+<tr><td><code>roles/cloudbuild.builds.editor</code> (optional)</td><td>Read Cloud Build status; trigger builds.</td></tr>
+<tr><td><code>roles/datastore.user</code> (optional)</td><td>Firestore durable approvals &amp; audit log.</td></tr>
+</tbody>
+</table>
+<p>The worker on Compute Engine (see below) needs <code>roles/logging.viewer</code> on its service account, and <code>roles/datastore.user</code> only if <code>AUDIT_BACKEND=firestore</code>.</p>
+<div class="callout warn"><strong>Note: the pipeline deploys with <code>--allow-unauthenticated</code>.</strong> That makes the Cloud Run URL public. It is the checked-in default, but think before keeping it: the webhook endpoints validate Slack/Telegram signatures and the <code>/api/chat</code> endpoint requires a JWT, yet a public URL is still a larger attack surface than a private one. If your Slack app can reach the service another way (for example behind a load balancer with Identity-Aware Proxy, or with Cloud Run ingress restricted), prefer that. This is a judgement call for your deployment, not something the docs can decide for you.</div>
+
+<h2>Secrets on Cloud Run</h2>
+<p>Never bake secrets into the Docker image. The <code>Dockerfile</code> deliberately copies no <code>.env</code>. In production, inject secrets at runtime with <strong>Secret Manager</strong> (Google's vault for secrets) — mount them as environment variables on the Cloud Run service, e.g. <code>SLACK_BOT_TOKEN</code>, <code>SLACK_SIGNING_SECRET</code>, <code>GEMINI_API_KEY</code>, <code>APPROVAL_TOKEN_SECRET</code>, <code>TELEGRAM_BOT_TOKEN</code>, and <code>CHAT_JWT_SECRET</code>. Non-secret settings can go in the service's plain environment variables (as <code>cloudbuild.yaml</code> already does for <code>APP_MODE</code>, <code>GCP_PROJECT_ID</code>, and <code>GCP_REGION</code>).</p>
+
+<h2>The Compute Engine worker (optional, for CrewAI)</h2>
+<p>If you enable the CrewAI engine (<code>CREW_ENABLED=true</code>), deep investigations run on a separate worker next to Redis, because Cloud Run's request model doesn't suit long-running jobs. The repo ships <code>deploy/docker-compose.yml</code> for a Compute Engine VM:</p>
+<ul>
+<li><strong>Redis 7</strong> (append-only persistence, password required) — the broker, dedup store, session store, and approval store. Bind it to the VM's private VPC IP (<code>REDIS_BIND_IP</code>, e.g. <code>10.128.0.10</code>) or restrict TCP/6379 in the GCP firewall to the Cloud Run VPC connector CIDR. Never expose Redis to the public internet.</li>
+<li><strong>crewai-worker</strong> — built from <code>Dockerfile.worker</code>, runs <code>python worker.py</code>, limited to 2 CPUs / 2 GB RAM, reads its config from <code>../.env</code>.</li>
+</ul>
+<pre><code># On the Compute Engine VM:
+export REDIS_PASSWORD="change-me-strong-secret"
+docker compose -f deploy/docker-compose.yml up -d --build</code></pre>
+<p>There is also a systemd unit file in <code>deploy/</code> (<code>ops-crewai-worker.service</code>) for running the worker as a system service. The Cloud Run service reaches Redis over the VPC/private IP set in <code>REDIS_URL</code>.</p>
+
+<h2>After deploying</h2>
+<ol>
+<li>Point your Slack app's Event Subscriptions / slash-command / interactivity URLs at <code>https://&lt;your-service-url&gt;/webhooks/slack/events</code> (and <code>/commands</code>, <code>/interactions</code>).</li>
+<li>Point Telegram's webhook at <code>/webhooks/telegram</code> (if you use Telegram).</li>
+<li>Check <code>GET /health</code> — it reports <code>ok</code>, CrewAI status, and Redis connectivity.</li>
+<li>Mention the bot in Slack and ask it something from your runbooks.</li>
+</ol>
+
+  <nav class="pager"><a href="configuration.html"><small>&larr; Previous</small>Configuration</a><a class="next" href="slack.html"><small>Next &rarr;</small>Slack</a></nav>
+  <div class="footer">
+    ai-agent-gcp &middot; MIT License &middot; <a href="https://github.com/yayanbachtiar/ai-agent-gcp">GitHub</a> &middot;
+    <a href="https://yayanbachtiar.github.io/ai-agent-gcp">Docs home</a> &middot;
+    An independent community project, not affiliated with Google LLC or Google Cloud.
+  </div>
+</main>
+<script>var SEARCH_INDEX=[{"t": "Introduction", "u": "index.html", "d": "What ai-agent-gcp is, who it is for, and the ideas behind it — in plain language.", "k": "introduction overview what is ai agent gcp slack devops sre copilot beginner start here"}, {"t": "Quick Start", "u": "quickstart.html", "d": "Install ai-agent-gcp, configure it, run it locally, and deploy it to Cloud Run in under an hour.", "k": "quick start install setup run locally deploy cloud run first steps tutorial"}, {"t": "How It Works", "u": "concepts.html", "d": "The agent's end-to-end flow in plain language: messages, intent, tools, memory, and the human approval gate.", "k": "how it works concepts flow intent router tools memory approval gate HITL human in the loop"}, {"t": "Architecture", "u": "architecture.html", "d": "Components, data flow, entry points, and the two RCA engines (LangGraph and CrewAI).", "k": "architecture components data flow fastapi slack bolt webhook socket mode worker redis langgraph crewai RCA"}, {"t": "Configuration", "u": "configuration.html", "d": "Every setting in .env.example, grouped by purpose — plus policies.yaml, actors.yaml, repos.yaml, and mcp_servers.yaml.", "k": "configuration env variables settings policies.yaml actors.yaml repos.yaml mcp_servers.yaml RBAC"}, {"t": "Deployment", "u": "deployment.html", "d": "Deploy ai-agent-gcp to Cloud Run with Cloud Build, the required IAM roles, and Secret Manager.", "k": "deployment cloud run cloud build docker artifact registry IAM roles secret manager service account"}, {"t": "Slack", "u": "slack.html", "d": "Set up the Slack app, channels, and the deterministic /ops slash commands.", "k": "slack setup app mentions slash commands /ops billing metrics infra finops learn channels"}, {"t": "Telegram & HTTP API", "u": "telegram-and-api.html", "d": "Telegram handoff and approvals, plus the authenticated /api/chat HTTP endpoint with JWT.", "k": "telegram botfather handoff approvals HTTP API /api/chat JWT auth actor roles"}, {"t": "Knowledge Base", "u": "knowledge-base.html", "d": "How the agent answers from your docs: Markdown runbooks, BM25 + Gemini hybrid search, /ops learn, and the MCP KB server.", "k": "knowledge base runbooks BM25 RAG hybrid search embeddings learn MCP KB server docs authoring"}, {"t": "FinOps & Billing", "u": "finops.html", "d": "Understand your GCP spend: billing export, slash commands, budgets, and Waste Advisor tips.", "k": "finops billing bigquery billing export costs spend budget waste advisor /ops billing"}, {"t": "Security", "u": "security.html", "d": "The safety model: human-in-the-loop, HMAC-signed approvals, secrets hygiene, and read-only SQL rules.", "k": "security HITL HMAC approval secrets secret manager PII redaction read-only SQL guardrails"}, {"t": "Troubleshooting", "u": "troubleshooting.html", "d": "Common problems and their fixes — only grounded ones, based on the code and configuration.", "k": "troubleshooting problems errors fix debug common issues"}, {"t": "FAQ", "u": "faq.html", "d": "Frequently asked questions about ai-agent-gcp.", "k": "faq questions answers cost free self hosted"}, {"t": "Glossary", "u": "glossary.html", "d": "Plain-language definitions of every GCP and project term used in these docs.", "k": "glossary terms definitions GCP cloud run cloud sql bigquery secret manager pubsub"}];</script>
+<script src="assets/app.js"></script>
+</body>
+</html>

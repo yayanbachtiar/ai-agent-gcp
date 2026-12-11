@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Slack &middot; ai-agent-gcp Docs</title>
+<meta name="description" content="Set up the Slack app, channels, and the deterministic /ops slash commands.">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <a class="brand" href="index.html">ai-agent-gcp<span class="badge">Docs</span>
+    <small>Safety-first Slack DevOps &amp; SRE copilot for GCP</small></a>
+  <div class="search-box">
+    <input id="searchInput" type="search" placeholder="Search docs..." autocomplete="off" aria-label="Search documentation">
+    <div class="search-results" id="searchResults"></div>
+  </div>
+  <nav>
+<div class="nav-group">Getting Started</div>
+<a class="nav-link" href="index.html">Introduction</a>
+<a class="nav-link" href="quickstart.html">Quick Start</a>
+<div class="nav-group">Learn</div>
+<a class="nav-link" href="concepts.html">How It Works</a>
+<a class="nav-link" href="architecture.html">Architecture</a>
+<div class="nav-group">Setup &amp; Configuration</div>
+<a class="nav-link" href="configuration.html">Configuration</a>
+<a class="nav-link" href="deployment.html">Deployment</a>
+<div class="nav-group">Using It</div>
+<a class="nav-link active" href="slack.html">Slack</a>
+<a class="nav-link" href="telegram-and-api.html">Telegram &amp; HTTP API</a>
+<a class="nav-link" href="knowledge-base.html">Knowledge Base</a>
+<a class="nav-link" href="finops.html">FinOps &amp; Billing</a>
+<div class="nav-group">Reference &amp; Safety</div>
+<a class="nav-link" href="security.html">Security</a>
+<a class="nav-link" href="troubleshooting.html">Troubleshooting</a>
+<a class="nav-link" href="faq.html">FAQ</a>
+<a class="nav-link" href="glossary.html">Glossary</a>
+  </nav>
+</aside>
+<main class="content">
+  <div class="topbar"><button id="menuBtn" aria-label="Open navigation">&#9776;</button> ai-agent-gcp Docs</div>
+  <h1>Slack</h1>
+  <p class="lead">Slack is the agent's home. This page covers creating the app, the two channels that matter, and every slash command — including the ones that answer without spending a single AI token.</p>
+
+<h2>Setting up the Slack app</h2>
+<ol>
+<li>Create an app at <a href="https://api.slack.com/apps">api.slack.com/apps</a>.</li>
+<li>Copy the <strong>Bot Token</strong> (<code>xoxb-…</code>), <strong>App-Level Token</strong> (<code>xapp-…</code>, for Socket Mode), and <strong>Signing Secret</strong> into <code>.env</code> as <code>SLACK_BOT_TOKEN</code>, <code>SLACK_APP_TOKEN</code>, and <code>SLACK_SIGNING_SECRET</code>.</li>
+<li>Grant the bot token these OAuth scopes: <code>app_mentions:read</code>, <code>channels:history</code>, <code>chat:write</code>, <code>groups:history</code>, <code>im:history</code>.</li>
+<li>Install the app into your workspace and invite the bot to the channels it should work in.</li>
+<li>For webhook mode, set the request URLs to your Cloud Run service (see <a href="deployment.html">Deployment</a>). For local testing, Socket Mode needs no URLs.</li>
+</ol>
+
+<h2>Two channels, two audiences</h2>
+<table>
+<thead><tr><th>Channel</th><th>Setting</th><th>What happens there</th></tr></thead>
+<tbody>
+<tr><td>Client channel</td><td><code>CLIENT_CHANNEL_ID</code></td><td>The bot answers customer questions, looks up orders, and logs tasks. DevOps tools are blocked here when a DevOps channel is set.</td></tr>
+<tr><td>DevOps channel</td><td><code>DEVOPS_CHANNEL_ID</code></td><td>Internal channel for metrics, revisions, rollbacks, and scales. DevOps-only tools work here.</td></tr>
+<tr><td>Audit channel (optional)</td><td><code>AUDIT_CHANNEL_ID</code></td><td>Every tool call, proposal, approval, denial, and execution is mirrored here.</td></tr>
+</tbody>
+</table>
+<p>The split exists so that internal infrastructure details never leak into a client-facing channel. The channel guard is enforced in code (<code>agent/guardrails.py</code>).</p>
+
+<h2>Talking to the bot</h2>
+<ul>
+<li><strong>Mentions:</strong> the bot only replies to messages that mention it (<code>@YourBot ...</code>). It ignores everything else in the channel.</li>
+<li><strong>Threads:</strong> replies happen in-thread, and the bot remembers the thread's context for follow-ups.</li>
+<li><strong>Language:</strong> it detects English and Indonesian and replies in the same language.</li>
+<li><strong>Progress:</strong> for longer work it posts one status message and updates it as each step finishes.</li>
+</ul>
+
+<h2>Slash commands — /ops</h2>
+<p>These commands are <strong>deterministic</strong>: they run fixed code, not the language model, so they cost zero AI tokens and answer in under a second (the bot acknowledges in &lt;50 ms, then delivers the result). They only work in the DevOps channel.</p>
+<table>
+<thead><tr><th>Command</th><th>What it does</th><th>Example</th></tr></thead>
+<tbody>
+<tr><td><code>/ops billing [YYYYMM] [share]</code></td><td>Monthly GCP spend by service, from the BigQuery billing export.</td><td><code>/ops billing 202612</code></td></tr>
+<tr><td><code>/ops finops [share]</code></td><td>Billing + AI daily spend + Waste Advisor recommendations.</td><td><code>/ops finops</code></td></tr>
+<tr><td><code>/ops metrics [service] [15m|1h|6h|24h] [share]</code></td><td>Cloud Run latency (p50/p95/p99), 5xx rate, CPU/memory for a service.</td><td><code>/ops metrics backend-api 1h</code></td></tr>
+<tr><td><code>/ops infra [all|db|redis] [share]</code></td><td>Read-only Cloud SQL &amp; Redis diagnostics (connections, slow queries).</td><td><code>/ops infra db</code></td></tr>
+<tr><td><code>/ops learn [category] Title | Content</code></td><td>Proposes a permanent Learned KB entry — needs human approval.</td><td><code>/ops learn runbooks High 5xx | Check the last deploy first</code></td></tr>
+</tbody>
+</table>
+<p>The optional <code>share</code> argument posts the result to the channel instead of keeping it visible only to you. The exact command name is the slash command configured in your Slack app (the code uses <code>/ops</code> by default).</p>
+
+<h2>Approval cards</h2>
+<p>When the agent proposes a change, Slack shows a card describing the action, the service, and the bounds — with <strong>Approve</strong> and <strong>Deny</strong> buttons. Only the approver's taps count. Approved actions run through <code>execute_action()</code>, which re-verifies the HMAC token, the approval record, and the policy bounds. After execution, the card updates to show the outcome.</p>
+
+<h2>Daily digest</h2>
+<p>When <code>DIGEST_ENABLED=true</code>, the bot posts a morning summary to the client channel at <code>DIGEST_TIME</code> (default <code>08:00</code>, timezone <code>DIGEST_TIMEZONE</code>, default <code>Asia/Jakarta</code>): service health, incident counts, AI token spend, and GCP Golden Signals plus billable time.</p>
+
+  <nav class="pager"><a href="deployment.html"><small>&larr; Previous</small>Deployment</a><a class="next" href="telegram-and-api.html"><small>Next &rarr;</small>Telegram &amp; HTTP API</a></nav>
+  <div class="footer">
+    ai-agent-gcp &middot; MIT License &middot; <a href="https://github.com/yayanbachtiar/ai-agent-gcp">GitHub</a> &middot;
+    <a href="https://yayanbachtiar.github.io/ai-agent-gcp">Docs home</a> &middot;
+    An independent community project, not affiliated with Google LLC or Google Cloud.
+  </div>
+</main>
+<script>var SEARCH_INDEX=[{"t": "Introduction", "u": "index.html", "d": "What ai-agent-gcp is, who it is for, and the ideas behind it — in plain language.", "k": "introduction overview what is ai agent gcp slack devops sre copilot beginner start here"}, {"t": "Quick Start", "u": "quickstart.html", "d": "Install ai-agent-gcp, configure it, run it locally, and deploy it to Cloud Run in under an hour.", "k": "quick start install setup run locally deploy cloud run first steps tutorial"}, {"t": "How It Works", "u": "concepts.html", "d": "The agent's end-to-end flow in plain language: messages, intent, tools, memory, and the human approval gate.", "k": "how it works concepts flow intent router tools memory approval gate HITL human in the loop"}, {"t": "Architecture", "u": "architecture.html", "d": "Components, data flow, entry points, and the two RCA engines (LangGraph and CrewAI).", "k": "architecture components data flow fastapi slack bolt webhook socket mode worker redis langgraph crewai RCA"}, {"t": "Configuration", "u": "configuration.html", "d": "Every setting in .env.example, grouped by purpose — plus policies.yaml, actors.yaml, repos.yaml, and mcp_servers.yaml.", "k": "configuration env variables settings policies.yaml actors.yaml repos.yaml mcp_servers.yaml RBAC"}, {"t": "Deployment", "u": "deployment.html", "d": "Deploy ai-agent-gcp to Cloud Run with Cloud Build, the required IAM roles, and Secret Manager.", "k": "deployment cloud run cloud build docker artifact registry IAM roles secret manager service account"}, {"t": "Slack", "u": "slack.html", "d": "Set up the Slack app, channels, and the deterministic /ops slash commands.", "k": "slack setup app mentions slash commands /ops billing metrics infra finops learn channels"}, {"t": "Telegram & HTTP API", "u": "telegram-and-api.html", "d": "Telegram handoff and approvals, plus the authenticated /api/chat HTTP endpoint with JWT.", "k": "telegram botfather handoff approvals HTTP API /api/chat JWT auth actor roles"}, {"t": "Knowledge Base", "u": "knowledge-base.html", "d": "How the agent answers from your docs: Markdown runbooks, BM25 + Gemini hybrid search, /ops learn, and the MCP KB server.", "k": "knowledge base runbooks BM25 RAG hybrid search embeddings learn MCP KB server docs authoring"}, {"t": "FinOps & Billing", "u": "finops.html", "d": "Understand your GCP spend: billing export, slash commands, budgets, and Waste Advisor tips.", "k": "finops billing bigquery billing export costs spend budget waste advisor /ops billing"}, {"t": "Security", "u": "security.html", "d": "The safety model: human-in-the-loop, HMAC-signed approvals, secrets hygiene, and read-only SQL rules.", "k": "security HITL HMAC approval secrets secret manager PII redaction read-only SQL guardrails"}, {"t": "Troubleshooting", "u": "troubleshooting.html", "d": "Common problems and their fixes — only grounded ones, based on the code and configuration.", "k": "troubleshooting problems errors fix debug common issues"}, {"t": "FAQ", "u": "faq.html", "d": "Frequently asked questions about ai-agent-gcp.", "k": "faq questions answers cost free self hosted"}, {"t": "Glossary", "u": "glossary.html", "d": "Plain-language definitions of every GCP and project term used in these docs.", "k": "glossary terms definitions GCP cloud run cloud sql bigquery secret manager pubsub"}];</script>
+<script src="assets/app.js"></script>
+</body>
+</html>

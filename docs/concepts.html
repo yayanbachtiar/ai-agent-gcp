@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>How It Works &middot; ai-agent-gcp Docs</title>
+<meta name="description" content="The agent&#x27;s end-to-end flow in plain language: messages, intent, tools, memory, and the human approval gate.">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <a class="brand" href="index.html">ai-agent-gcp<span class="badge">Docs</span>
+    <small>Safety-first Slack DevOps &amp; SRE copilot for GCP</small></a>
+  <div class="search-box">
+    <input id="searchInput" type="search" placeholder="Search docs..." autocomplete="off" aria-label="Search documentation">
+    <div class="search-results" id="searchResults"></div>
+  </div>
+  <nav>
+<div class="nav-group">Getting Started</div>
+<a class="nav-link" href="index.html">Introduction</a>
+<a class="nav-link" href="quickstart.html">Quick Start</a>
+<div class="nav-group">Learn</div>
+<a class="nav-link active" href="concepts.html">How It Works</a>
+<a class="nav-link" href="architecture.html">Architecture</a>
+<div class="nav-group">Setup &amp; Configuration</div>
+<a class="nav-link" href="configuration.html">Configuration</a>
+<a class="nav-link" href="deployment.html">Deployment</a>
+<div class="nav-group">Using It</div>
+<a class="nav-link" href="slack.html">Slack</a>
+<a class="nav-link" href="telegram-and-api.html">Telegram &amp; HTTP API</a>
+<a class="nav-link" href="knowledge-base.html">Knowledge Base</a>
+<a class="nav-link" href="finops.html">FinOps &amp; Billing</a>
+<div class="nav-group">Reference &amp; Safety</div>
+<a class="nav-link" href="security.html">Security</a>
+<a class="nav-link" href="troubleshooting.html">Troubleshooting</a>
+<a class="nav-link" href="faq.html">FAQ</a>
+<a class="nav-link" href="glossary.html">Glossary</a>
+  </nav>
+</aside>
+<main class="content">
+  <div class="topbar"><button id="menuBtn" aria-label="Open navigation">&#9776;</button> ai-agent-gcp Docs</div>
+  <h1>How It Works</h1>
+  <p class="lead">A message arrives, the agent figures out what you want, gathers facts with read-only tools, and either answers — or prepares a proposal that waits for a human. That is the whole story.</p>
+
+<h2>The journey of one message</h2>
+<div class="diagram">You mention the bot in Slack
+        │
+        ▼
+1. Safety check — the message is scanned for prompt-injection
+   tricks (text trying to make the bot skip approval or leak secrets).
+        │
+        ▼
+2. Intent — the agent classifies the message:
+   a question? a status check? an order lookup?
+   a request to do something? a task for the approver?
+        │
+        ▼
+3. Memory — it loads the thread's short-term memory,
+   so follow-up questions keep their context.
+        │
+        ▼
+4. Tools (max 3 rounds) — it calls read-only tools to gather facts:
+   metrics, logs, docs, database rows.
+        │
+        ▼
+5a. Answer — it replies in the thread, with citations.
+   If the docs don't cover it, it says "I don't know" and
+   forwards the question to the approver on Telegram.
+        │
+        ▼
+5b. Proposal — if you asked for a change, it builds an approval
+   card instead of acting. Nothing runs until the approver
+   taps Approve (or Deny). Approved actions run through
+   execute_action(), which re-checks the approval record,
+   the HMAC token, and the per-service policy bounds.
+</div>
+<p>While it works, a progress message in the thread is updated step by step, and the final reply replaces it. Every step is also written to the audit log.</p>
+
+<h2 id="two-kinds-of-tools">Two kinds of tools</h2>
+<p>Everything the agent can do falls into one of two buckets. The split is the whole safety model:</p>
+<table>
+<thead><tr><th>Read-only tools (no approval needed)</th><th>What they do</th></tr></thead>
+<tbody>
+<tr><td><code>healthcheck</code></td><td>Probes a list of URLs from <code>HEALTHCHECK_URLS</code> and reports up/down.</td></tr>
+<tr><td><code>read_logs</code></td><td>Reads the last lines of log files listed in <code>LOG_PATHS</code> (exact paths only).</td></tr>
+<tr><td><code>answer_from_docs</code></td><td>Searches your runbooks and docs; returns cited chunks or "I don't know".</td></tr>
+<tr><td><code>lookup_order</code> + checks</td><td>Fetches one order row and runs the fraud/missing-data checks from <code>checks.yaml</code>.</td></tr>
+<tr><td><code>get_gcp_metrics</code></td><td>Cloud Run latency, 5xx rate, CPU/memory; Cloud SQL and Compute Engine health.</td></tr>
+<tr><td><code>check_infra_health</code></td><td>Read-only Cloud SQL &amp; Redis diagnostics, slow queries.</td></tr>
+<tr><td><code>get_ci_status</code>, <code>list_cloud_run_revisions</code></td><td>Recent Cloud Build runs, GitHub commits, active revisions and traffic splits.</td></tr>
+<tr><td><code>query_readonly_sql</code>, <code>list_db_tables</code>, <code>describe_db_table</code></td><td><code>SELECT</code>-only inspection with a mandatory <code>LIMIT</code> and PII redaction.</td></tr>
+</tbody>
+</table>
+<table>
+<thead><tr><th>Approval-gated actions (human must approve)</th><th>What happens after approval</th></tr></thead>
+<tbody>
+<tr><td><code>propose_restart</code> / <code>propose_rollback</code> / <code>propose_scale</code></td><td>Restarts, rolls back, or scales a Cloud Run service — within the bounds in <code>policies.yaml</code>.</td></tr>
+<tr><td><code>propose_deploy</code></td><td>Runs the deploy command from <code>DEPLOY_COMMAND_TEMPLATE</code> (empty means deploys cannot be proposed).</td></tr>
+<tr><td><code>propose_run_command</code></td><td>Runs a shell command, but only a binary listed in <code>ALLOWED_BINARIES</code> (default: <code>systemctl</code>, <code>docker</code>).</td></tr>
+<tr><td><code>propose_add_kb</code> / <code>propose_add_check</code></td><td>Permanently adds a knowledge-base entry or a database check — after approval.</td></tr>
+<tr><td><code>create_github_issue</code></td><td>Creates a GitHub issue in a repo from <code>repos.yaml</code>, after approval.</td></tr>
+</tbody>
+</table>
+<div class="callout note"><strong>Why this split exists.</strong> Reading cannot break production, so read-only tools are fast and frictionless. Changing production can break it, so every change waits for a human. The language model is never handed an "execute" tool at all — <code>execute_action</code> is on the forbidden list for the LLM (<code>FORBIDDEN_TOOLS</code>), and only runs after an approved record exists.</div>
+
+<h2>Human-in-the-loop (HITL), in one paragraph</h2>
+<p><strong>HITL</strong> means a human stays in the decision loop. Here it works like this: the agent proposes, Slack shows an approval card with <strong>Approve</strong> / <strong>Deny</strong> buttons, and only the configured approver's taps count (<code>APPROVER_SLACK_USER_ID</code>). The buttons carry an <strong>HMAC-signed token</strong> — a cryptographic signature that proves the button payload is genuine and not expired or forged. After approval, <code>execute_action()</code> verifies the token, the approval record, and the policy bounds before doing anything. Denials are logged too.</p>
+
+<h2>Memory: three layers</h2>
+<ul>
+<li><strong>Thread memory</strong> — short-term: what was said in this Slack thread, so follow-ups make sense. Stored in Redis when configured, otherwise in memory.</li>
+<li><strong>Second brain</strong> — the agent keeps running notes (decisions, people, incidents) it can recall across conversations.</li>
+<li><strong>Long-term memory</strong> — optional Markdown notes in <code>memory/</code> (<code>decisions.md</code>, <code>people.md</code>, <code>incidents/</code>). Never store credentials there.</li>
+</ul>
+
+<h2>When the agent doesn't know</h2>
+<p>If no runbook covers the question, the agent replies <em>"I don't know based on the docs"</em> — in English or Indonesian, matching the user's language — and forwards the question with a summary to the approver on Telegram (if Telegram is configured). It never fabricates metrics, logs, or system status. That honesty is a designed feature, not a limitation: see the project values in <code>soul.md</code>.</p>
+
+<h2>What happens in the background</h2>
+<ul>
+<li><strong>Incident investigations</strong> can run as background jobs on a Redis queue (RQ) on the Compute Engine worker, so a deep investigation doesn't block the 3-second Slack reply window.</li>
+<li><strong>Daily digest</strong> (optional, off by default): a morning summary of service health, incident counts, and AI spend, posted at <code>DIGEST_TIME</code> (default <code>08:00</code>, <code>Asia/Jakarta</code>).</li>
+<li><strong>Alert webhooks</strong>: your apps, Cloud Logging, or Cloud Monitoring can push error alerts to <code>/webhooks/logs</code>; the agent deduplicates alert storms in Redis and starts an investigation.</li>
+<li><strong>Deploy notifications</strong>: Cloud Build can call <code>/webhooks/deploy-notify</code> after a deploy; the agent reads Git commit trailers like <code>Slack-Thread:</code> and <code>Client-Note:</code> to post the right message in the right channel.</li>
+</ul>
+
+  <nav class="pager"><a href="quickstart.html"><small>&larr; Previous</small>Quick Start</a><a class="next" href="architecture.html"><small>Next &rarr;</small>Architecture</a></nav>
+  <div class="footer">
+    ai-agent-gcp &middot; MIT License &middot; <a href="https://github.com/yayanbachtiar/ai-agent-gcp">GitHub</a> &middot;
+    <a href="https://yayanbachtiar.github.io/ai-agent-gcp">Docs home</a> &middot;
+    An independent community project, not affiliated with Google LLC or Google Cloud.
+  </div>
+</main>
+<script>var SEARCH_INDEX=[{"t": "Introduction", "u": "index.html", "d": "What ai-agent-gcp is, who it is for, and the ideas behind it — in plain language.", "k": "introduction overview what is ai agent gcp slack devops sre copilot beginner start here"}, {"t": "Quick Start", "u": "quickstart.html", "d": "Install ai-agent-gcp, configure it, run it locally, and deploy it to Cloud Run in under an hour.", "k": "quick start install setup run locally deploy cloud run first steps tutorial"}, {"t": "How It Works", "u": "concepts.html", "d": "The agent's end-to-end flow in plain language: messages, intent, tools, memory, and the human approval gate.", "k": "how it works concepts flow intent router tools memory approval gate HITL human in the loop"}, {"t": "Architecture", "u": "architecture.html", "d": "Components, data flow, entry points, and the two RCA engines (LangGraph and CrewAI).", "k": "architecture components data flow fastapi slack bolt webhook socket mode worker redis langgraph crewai RCA"}, {"t": "Configuration", "u": "configuration.html", "d": "Every setting in .env.example, grouped by purpose — plus policies.yaml, actors.yaml, repos.yaml, and mcp_servers.yaml.", "k": "configuration env variables settings policies.yaml actors.yaml repos.yaml mcp_servers.yaml RBAC"}, {"t": "Deployment", "u": "deployment.html", "d": "Deploy ai-agent-gcp to Cloud Run with Cloud Build, the required IAM roles, and Secret Manager.", "k": "deployment cloud run cloud build docker artifact registry IAM roles secret manager service account"}, {"t": "Slack", "u": "slack.html", "d": "Set up the Slack app, channels, and the deterministic /ops slash commands.", "k": "slack setup app mentions slash commands /ops billing metrics infra finops learn channels"}, {"t": "Telegram & HTTP API", "u": "telegram-and-api.html", "d": "Telegram handoff and approvals, plus the authenticated /api/chat HTTP endpoint with JWT.", "k": "telegram botfather handoff approvals HTTP API /api/chat JWT auth actor roles"}, {"t": "Knowledge Base", "u": "knowledge-base.html", "d": "How the agent answers from your docs: Markdown runbooks, BM25 + Gemini hybrid search, /ops learn, and the MCP KB server.", "k": "knowledge base runbooks BM25 RAG hybrid search embeddings learn MCP KB server docs authoring"}, {"t": "FinOps & Billing", "u": "finops.html", "d": "Understand your GCP spend: billing export, slash commands, budgets, and Waste Advisor tips.", "k": "finops billing bigquery billing export costs spend budget waste advisor /ops billing"}, {"t": "Security", "u": "security.html", "d": "The safety model: human-in-the-loop, HMAC-signed approvals, secrets hygiene, and read-only SQL rules.", "k": "security HITL HMAC approval secrets secret manager PII redaction read-only SQL guardrails"}, {"t": "Troubleshooting", "u": "troubleshooting.html", "d": "Common problems and their fixes — only grounded ones, based on the code and configuration.", "k": "troubleshooting problems errors fix debug common issues"}, {"t": "FAQ", "u": "faq.html", "d": "Frequently asked questions about ai-agent-gcp.", "k": "faq questions answers cost free self hosted"}, {"t": "Glossary", "u": "glossary.html", "d": "Plain-language definitions of every GCP and project term used in these docs.", "k": "glossary terms definitions GCP cloud run cloud sql bigquery secret manager pubsub"}];</script>
+<script src="assets/app.js"></script>
+</body>
+</html>
